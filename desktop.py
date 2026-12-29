@@ -61,6 +61,12 @@ def port_free(port):
             return False
 
 
+def page():
+    """The window's address. It changes with each version, so screens cached by an older one aren't reused."""
+    from app.about import VERSION
+    return f"{URL}/?v={VERSION}"
+
+
 def start_server():
     global PORT, URL
     try:
@@ -244,7 +250,7 @@ class Setup:
             self.open_app()
 
     def open_app(self):
-        self._window.load_url(URL)
+        self._window.load_url(page())
 
 
 # The AppId in installer.iss
@@ -290,7 +296,7 @@ def main():
     try:
         if has_users():
             api._server = start_server()
-            api._window = webview.create_window("Eshu", URL, js_api=api, width=1280, height=850, hidden=hidden)
+            api._window = webview.create_window("Eshu", page(), js_api=api, width=1280, height=850, hidden=hidden)
         else:
             api._window = webview.create_window("Eshu", html=setup_page(), js_api=api, width=1280, height=850,
                                                background_color="#101115")

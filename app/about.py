@@ -24,7 +24,7 @@ from app.config import BASE_DATA_DIR
 from app.db import get_conn
 from app.security import failed, succeeded, throttled
 
-VERSION = "6.0.1"  # raise this before building each release
+VERSION = "6.0.2"  # raise this before building each release
 REPO = "MajorSmitty/Eshu"  # where releases are published
 ASSET = "Eshu-Windows.zip"  # the file attached to each release, made by release.ps1
 DISCORD = "https://discord.com/invite/FGsf2wtXQ4"

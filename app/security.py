@@ -33,6 +33,9 @@ class Security:
                 out = MutableHeaders(scope=message)
                 for name, value in HEADERS.items():
                     out[name] = value
+                # Ask before reusing a saved page, or an update can leave the old screens showing.
+                if out.get("content-type", "").startswith("text/html"):
+                    out["Cache-Control"] = "no-cache"
             await send(message)
 
         await self.app(scope, receive, add)
