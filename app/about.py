@@ -4,22 +4,27 @@ import json
 import logging
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import zipfile
 from pathlib import Path
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 
-from app.auth import require_admin, require_user
+from pydantic import BaseModel
+
+from app.auth import require_admin, require_user, verify_password
 from app.config import BASE_DATA_DIR
 from app.db import get_conn
+from app.security import failed, succeeded, throttled
 
-VERSION = "6.0.0"  # raise this before building each release
+VERSION = "6.0.1"  # raise this before building each release
 REPO = "MajorSmitty/Eshu"  # where releases are published
 ASSET = "Eshu-Windows.zip"  # the file attached to each release, made by release.ps1
 DISCORD = "https://discord.com/invite/FGsf2wtXQ4"
@@ -28,6 +33,8 @@ PROGRAM = ("Eshu.exe", "_internal")  # everything an update replaces; other file
 
 router = APIRouter(prefix="/api/about")
 restart = None  # set by desktop.py: closes Eshu so the new files can be put in place
+# Only the desktop window is told this, so a phone or another computer can't uninstall Eshu.
+DESKTOP_KEY = secrets.token_urlsafe(32)
 _state = {"state": "idle", "percent": 0, "error": ""}
 _lock = threading.Lock()
 
@@ -237,4 +244,114 @@ def install(admin: int = Depends(require_admin)):
     _state.update(state="downloading", percent=0, error="")
     asset = next(a for a in release["assets"] if a.get("name") == ASSET)
     threading.Thread(target=_install, args=(asset, target), daemon=True).start()
+    return {"ok": True}
+
+
+# Runs from the temp folder after Eshu has closed.
+REMOVE = r"""param([int]$ProcessId, [string]$Target, [string]$Data, [int]$DeleteData)
+$ErrorActionPreference = "Stop"
+function Tell($message) { try { (New-Object -ComObject WScript.Shell).Popup($message, 0, "Eshu", 64) | Out-Null } catch {} }
+function Remove($path) {
+  for ($try = 1; (Test-Path -LiteralPath $path); $try++) {
+    try { Remove-Item -LiteralPath $path -Recurse -Force }
+    catch { if ($try -ge 20) { throw }; Start-Sleep -Seconds 1 }
+  }
+}
+try {
+  Wait-Process -Id $ProcessId -Timeout 90 -ErrorAction SilentlyContinue
+  if (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) { throw "Eshu did not close." }
+  $setup = Get-ChildItem -LiteralPath $Target -Filter "unins*.exe" | Sort-Object Name | Select-Object -Last 1
+  if ($setup) {
+    # Installed with Eshu-Setup.exe: its uninstaller also removes the shortcuts and the Windows apps entry.
+    Start-Process -FilePath $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+    if (Test-Path -LiteralPath (Join-Path $Target "Eshu.exe")) { throw "The uninstaller did not finish." }
+  } else {
+    # An unzipped copy may share its folder with other things, so only Eshu's own files go.
+    Remove (Join-Path $Target "Eshu.exe")
+    Remove (Join-Path $Target "_internal")
+    try {
+      $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+      $start = (Get-ItemProperty -Path $key -Name "Eshu" -ErrorAction Stop).Eshu
+      if ($start -like "*$Target\*") { Remove-ItemProperty -Path $key -Name "Eshu" }
+    } catch {}
+    if (-not (Get-ChildItem -LiteralPath $Target -Force)) { Remove $Target }
+  }
+  Remove (Join-Path $Data "updates")
+  if ($DeleteData -and (Test-Path -LiteralPath (Join-Path $Data "eshu.db"))) { Remove $Data }
+  if ($DeleteData) { Tell "Eshu and its data were removed." } else { Tell "Eshu was removed. Your data is still in $Data" }
+} catch {
+  Tell "Eshu couldn't be completely removed. $($_.Exception.Message)"
+}
+"""
+
+
+def start_remover(target: Path, delete_data: bool) -> None:
+    folder = Path(tempfile.mkdtemp(prefix="eshu-uninstall-"))  # outside everything being deleted
+    script = folder / "remove.ps1"
+    script.write_text(REMOVE, encoding="utf-8-sig")
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.kernel32.SetDllDirectoryW(None)
+    subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", str(script),
+                      "-ProcessId", str(os.getpid()), "-Target", str(target), "-Data", str(BASE_DATA_DIR),
+                      "-DeleteData", str(int(delete_data))],
+                     cwd=str(folder), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def forget_secrets() -> None:
+    """What Eshu keeps outside its data folder: backups elsewhere, and entries in Windows Credential Manager."""
+    from app import discord_token
+    from app.backup import delete_all_backups
+    delete_all_backups()
+    with get_conn() as c:
+        if c.execute("SELECT 1 FROM sqlite_master WHERE name='discord_bots'").fetchone():
+            for (user_id,) in c.execute("SELECT user_id FROM discord_bots").fetchall():
+                discord_token.forget(user_id)
+    try:
+        import keyring
+        keyring.delete_password("Eshu", "login")
+    except Exception:
+        pass  # nothing was saved
+
+
+class Uninstall(BaseModel):
+    password: str
+    confirm: str
+    delete_data: bool = False
+
+
+@router.post("/uninstall")
+def uninstall(body: Uninstall, admin: int = Depends(require_admin), x_eshu_desktop: str = Header("")):
+    target = install_dir()
+    if not secrets.compare_digest(x_eshu_desktop.encode(), DESKTOP_KEY.encode()):
+        raise HTTPException(403, "Uninstall from the Eshu window on the computer where it's installed.")
+    if not target or restart is None:
+        raise HTTPException(400, "Only the built Eshu app can uninstall itself.")
+    key = ("uninstall", str(admin))
+    if throttled(key):
+        raise HTTPException(429, "Too many attempts. Wait 5 minutes and try again.")
+    with get_conn() as c:
+        row = c.execute("SELECT password_hash FROM users WHERE id=?", (admin,)).fetchone()
+    if not verify_password(body.password, row["password_hash"]):
+        failed(key)
+        raise HTTPException(403, "Wrong password")
+    succeeded(key)
+    if body.confirm != "UNINSTALL":
+        raise HTTPException(400, "Type UNINSTALL to confirm")
+    if not _lock.acquire(blocking=False):
+        raise HTTPException(409, "An update is being installed. Try again after it finishes.")
+    try:
+        try:
+            from app.phone_access import disable
+            disable(admin)  # or Tailscale would keep forwarding to a program that's gone
+        except Exception:
+            logging.info("Remote access was not switched off", exc_info=True)
+        if body.delete_data:
+            forget_secrets()
+        start_remover(target, body.delete_data)
+    except Exception:
+        _lock.release()
+        logging.exception("Uninstall failed")
+        raise HTTPException(500, "The uninstall couldn't be started.")
+    threading.Timer(2, restart).start()
     return {"ok": True}

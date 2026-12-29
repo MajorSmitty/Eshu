@@ -25,6 +25,7 @@ from app.agent import router as agent_router, check_quotes, upcoming
 from app.convert import router as convert_router
 from app.extras import router as extras_router
 from app.danger import router as danger_router
+from app.recovery import router as recovery_router
 from app.backup import router as backup_router, init_backups, start_daily, log as audit_log, log_named
 from app.more import router as more_router, init_more
 from app.security import Security, RequestBodyLimit, failed, succeeded, throttled
@@ -149,6 +150,7 @@ app.include_router(about_router)
 app.include_router(sessions_router)
 app.include_router(agent_router)
 app.include_router(danger_router)
+app.include_router(recovery_router)
 app.include_router(backup_router)
 app.include_router(more_router)
 app.include_router(extras_router)

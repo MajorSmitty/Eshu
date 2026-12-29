@@ -1,5 +1,6 @@
 """Run Eshu as a Windows desktop app, without Docker."""
-import json, os, secrets, shutil, socket, sqlite3, sys, threading, time, urllib.request, webbrowser
+# Major Smitty created Eshu and he can end it ;)
+import base64, json, os, secrets, shutil, socket, sqlite3, sys, threading, time, urllib.request, webbrowser
 from pathlib import Path
 
 PORT, URL = 8081, "http://127.0.0.1:8081"  # replaced once the server picks a port
@@ -85,18 +86,64 @@ def start_server():
     raise RuntimeError(f"Eshu didn't start. See {DATA / 'eshu.log'}")
 
 
-SETUP = """<body style="font-family:Segoe UI;max-width:360px;margin:60px auto">
-<h2>Set up Eshu</h2><p id="o"></p>
-<p><input id="u" placeholder="Admin username"></p>
-<p><input id="p" type="password" placeholder="Password (8+ characters)"></p>
-<button onclick="go()">Create account</button> <p id="e"></p>
+SETUP = """<!doctype html><meta charset="utf-8"><title>Eshu</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box;margin:0}
+body{min-height:100vh;display:grid;place-items:center;padding:24px;background:#101115;color:#e8e9ee;font:14px/1.55 system-ui,"Segoe UI",sans-serif}
+form[hidden]{display:none}form{display:flex;flex-direction:column;gap:12px;width:100%;max-width:400px;padding:32px;text-align:center;background:#15161b;border:1px solid #2a2d35;border-radius:18px}
+img{width:112px;height:112px;align-self:center;filter:drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff)}
+h1{font-size:24px}.muted,#o{color:#9599a6}
+input{width:100%;min-height:46px;padding:8px 12px;font:inherit;color:inherit;background:#101115;border:1px solid #3a3e49;border-radius:10px}
+input:focus-visible,button:focus-visible{outline:2px solid #e0313f;outline-offset:1px}
+label{display:flex;align-items:center;justify-content:center;gap:8px}label input{width:auto;min-height:0;accent-color:#c92a37}
+button{min-height:46px;font:inherit;color:#fff;background:#c92a37;border:1px solid #e0313f;border-radius:10px;cursor:pointer}
+button:hover{background:#da303e}button:disabled{opacity:.6;cursor:default}
+#k{text-align:center;font:600 18px Consolas,monospace;letter-spacing:1px}
+#o button{min-height:0;padding:2px 10px}#e{color:#ff8a93;min-height:1.55em}
+</style>
+<form id="f">
+<img src="__LOGO__" alt="">
+<h1>Welcome to Eshu</h1>
+<p class="muted">Create the admin account for this computer.</p>
+<input id="u" placeholder="Admin username" aria-label="Admin username" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus required>
+<input id="p" type="password" placeholder="Password (8+ characters)" aria-label="Password" autocomplete="new-password" required>
+<input id="c" type="password" placeholder="Confirm password" aria-label="Confirm password" autocomplete="new-password" required>
+<label><input type="checkbox" id="s"> Show password</label>
+<button id="b">Create account</button>
+<p id="e" role="alert"></p>
+<p id="o"></p>
+</form>
+<form id="r" hidden>
+<img src="__LOGO__" alt="">
+<h1>Save your recovery code</h1>
+<p class="muted">If you forget your password, this is the only way back into the admin account. It is shown once.</p>
+<input id="k" readonly aria-label="Recovery code">
+<button type="button" id="y">Copy code</button>
+<label><input type="checkbox" required> I've saved it somewhere safe</label>
+<button>Open Eshu</button>
+</form>
 <script>
 const text={running:"Ollama is running.",stopped:"Open Ollama before chatting.",
-missing:"Ollama isn't installed. <button onclick='pywebview.api.get_ollama()'>Get Ollama</button>"};
+missing:"Ollama isn't installed. <button type='button' onclick='pywebview.api.get_ollama()'>Get Ollama</button>"};
 addEventListener("pywebviewready",async()=>o.innerHTML=text[await pywebview.api.ollama()]);
-async function go(){e.textContent="Starting...";
- e.textContent=await pywebview.api.create(u.value,p.value)||""}
+s.onchange=()=>p.type=c.type=s.checked?"text":"password";
+f.onsubmit=async event=>{
+ event.preventDefault();
+ if(p.value.length<8) return e.textContent="Use at least 8 characters for the password.";
+ if(p.value!==c.value) return e.textContent="The passwords don't match.";
+ e.textContent=""; b.disabled=true; b.textContent="Starting...";
+ const result=await pywebview.api.create(u.value,p.value);
+ if(result&&result.code){f.hidden=true; r.hidden=false; k.value=result.code;}
+ else if(result){e.textContent=result; b.disabled=false; b.textContent="Create account";}
+};
+y.onclick=()=>{k.select(); y.textContent=document.execCommand("copy")?"Copied":"Select the code and press Ctrl+C";};
+r.onsubmit=event=>{event.preventDefault(); pywebview.api.open_app();};
 </script>"""
+
+
+def setup_page():
+    logo = base64.b64encode((BUNDLE / "eshu.ico").read_bytes()).decode()
+    return SETUP.replace("__LOGO__", "data:image/x-icon;base64," + logo)
 
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -168,6 +215,10 @@ class Setup:
             self._tray.toggle()
         return self.computer()
 
+    def desktop_key(self):
+        from app.about import DESKTOP_KEY
+        return DESKTOP_KEY
+
     def pick_folder(self):
         import webview
         chosen = self._window.create_file_dialog(webview.FOLDER_DIALOG)
@@ -181,6 +232,18 @@ class Setup:
             self._server = start_server()
         except Exception as exc:
             return str(exc)
+        try:
+            from app.db import get_conn
+            from app.recovery import issue
+            with get_conn() as c:
+                admin = c.execute("SELECT id FROM users WHERE username=?", (user.strip(),)).fetchone()
+                return {"code": issue(c, admin["id"])}
+        except Exception:  # a code can still be made in Settings
+            import logging
+            logging.exception("No recovery code")
+            self.open_app()
+
+    def open_app(self):
         self._window.load_url(URL)
 
 
@@ -229,7 +292,8 @@ def main():
             api._server = start_server()
             api._window = webview.create_window("Eshu", URL, js_api=api, width=1280, height=850, hidden=hidden)
         else:
-            api._window = webview.create_window("Eshu", html=SETUP, js_api=api, width=1280, height=850)
+            api._window = webview.create_window("Eshu", html=setup_page(), js_api=api, width=1280, height=850,
+                                               background_color="#101115")
     except RuntimeError as exc:
         api._window = webview.create_window("Eshu", html=f"<p>{exc}</p>")
     tray = None

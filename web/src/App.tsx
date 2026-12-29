@@ -6,6 +6,7 @@ import Speak from "./Speak";
 import KokoroSettings from "./KokoroSettings";
 import type { TtsPreferences } from "./KokoroSettings";
 import Danger from "./Danger";
+import { ForgotPassword, RecoveryCode } from "./Recovery";
 import { FormEvent, useEffect, useRef, useState, DragEvent } from "react";
 import Extras, { Account, EXTRAS, Project } from "./Extras";
 import { Attached, Attachment, readAttachment } from "./attach";
@@ -96,6 +97,7 @@ function Login({ onLogin }: { onLogin: (u: User) => void }) {
   const [remember, setRemember] = useState(false);
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [forgot, setForgot] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     const ready = () => setDesktop((window as any).pywebview?.api);
@@ -126,6 +128,7 @@ function Login({ onLogin }: { onLogin: (u: User) => void }) {
     } catch (x) { setError((x as Error).message); }
     finally { setBusy(false); }
   }
+  if (forgot) return <ForgotPassword desktop={desktop} onBack={() => setForgot(false)} />;
   return (
     <form className="login" onSubmit={submit} ref={form}>
       <img src={logo} alt="" /><h1>Eshu</h1>
@@ -137,6 +140,7 @@ function Login({ onLogin }: { onLogin: (u: User) => void }) {
       {!desktop && <label><input type="checkbox" name="keep" /> Keep me signed in for 30 days</label>}
       {desktop && <label><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember me on this computer</label>}
       <button className="send" disabled={busy}>{busy ? "Signing in…" : "Log in"}</button>
+      {desktop?.desktop_key && <button type="button" onClick={() => setForgot(true)}>Forgot password?</button>}
       <p className="err">{error}</p>
     </form>
   );
@@ -861,6 +865,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
             <h2>Account</h2>
             <p>Signed in as <b>{user.username}</b> ({user.role})</p>
             <Account />
+            {user.role === "admin" && <RecoveryCode />}
           </div>
           <ThisComputer />
           <div className="card"><RestoreMine /></div>

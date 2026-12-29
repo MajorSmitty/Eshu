@@ -42,6 +42,8 @@ Type: filesandordirs; Name: "{app}\_internal"
 Source: "dist\Eshu\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "HELP.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "THIRD-PARTY.txt"; DestDir: "{app}"; Flags: ignoreversion
+; The license text travels with the program
+Source: "LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
 Name: "{autoprograms}\Eshu"; Filename: "{app}\Eshu.exe"

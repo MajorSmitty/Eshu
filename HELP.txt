@@ -38,8 +38,13 @@ Everything is kept in %APPDATA%\Eshu, apart from the program, so updates keep it
 Automatic backups and their folder are set in Settings -> Backups.
 
 UNINSTALL
-Windows Settings -> Apps -> Installed apps -> Eshu. You are asked whether to
+In Eshu: Settings -> Danger zone -> Uninstall Eshu (desktop window, admin).
+Or use Windows Settings -> Apps -> Installed apps -> Eshu. You are asked whether to
 keep your data.
+
+FORGOT THE ADMIN PASSWORD
+On the sign-in screen of the desktop window, click Forgot password? and enter your
+recovery code. Make or replace the code in Settings, under your account.
 
 TROUBLESHOOTING
 - No models: make sure Ollama is open and you have downloaded a model.

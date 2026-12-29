@@ -117,6 +117,8 @@ def init_db() -> None:
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
         if "role" not in cols:
             conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'")
+        if "recovery_hash" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN recovery_hash TEXT")
 
         # Bootstrap the first admin account if the database has no users yet
         admin_user = os.getenv("ESHU_ADMIN_USER", "").strip()

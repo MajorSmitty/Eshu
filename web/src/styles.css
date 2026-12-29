@@ -2206,3 +2206,5 @@ button.repo-link { min-height: 0; padding: 0 2px; border: 0; background: none; c
   @media (display-mode: standalone) { .app > header { padding-top: env(safe-area-inset-top); box-sizing: content-box; } }
 }
 .phone-access .card p + button { margin-top: 10px; }
+
+.recovery-code { text-align: center; font: 600 17px Consolas, monospace; letter-spacing: 1px; }
