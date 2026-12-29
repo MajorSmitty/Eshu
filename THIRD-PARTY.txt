@@ -1,0 +1,15 @@
+Eshu includes or builds on the following software. Each keeps its own license.
+
+PyMuPDF          GNU AGPL 3.0        https://github.com/pymupdf/PyMuPDF
+pdf2docx         GNU GPL 3.0         https://github.com/ArtifexSoftware/pdf2docx
+FFmpeg           GNU GPL             https://ffmpeg.org
+eSpeak NG        GNU GPL 3.0         https://github.com/espeak-ng/espeak-ng
+libheif, x265    GNU LGPL / GPL      https://github.com/bigcat88/pillow_heif
+pystray          GNU LGPL 3.0        https://github.com/moses-palmer/pystray
+Kokoro           Apache 2.0          https://github.com/hexgrad/kokoro
+faster-whisper   MIT                 https://github.com/SYSTRAN/faster-whisper
+discord.py       MIT                 https://github.com/Rapptz/discord.py
+wasmtime         Apache 2.0          https://github.com/bytecodealliance/wasmtime
+
+Weather data: Open-Meteo.com (CC BY 4.0).
+The offline coding reference has its own notice inside the program folder.

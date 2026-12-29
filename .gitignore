@@ -1,0 +1,55 @@
+# Local secrets and environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+
+# Runtime data: never commit accounts, chats, memories, uploads, exports or backups
+data/
+backups/
+exports/
+uploads/
+library/
+logs/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.log
+watch/*
+!watch/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Frontend
+web/node_modules/
+web/dist/
+web/.vite/
+web/coverage/
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Build output
+dist/
+build/
+*.spec
+Eshu-Windows.zip
+Eshu-Setup.exe

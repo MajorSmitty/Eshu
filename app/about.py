@@ -1,0 +1,240 @@
+"""Version, credits and updates from the project's GitHub Releases."""
+import hashlib
+import json
+import logging
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import zipfile
+from pathlib import Path
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.auth import require_admin, require_user
+from app.config import BASE_DATA_DIR
+from app.db import get_conn
+
+VERSION = "6.0.0"  # raise this before building each release
+REPO = "MajorSmitty/Eshu"  # where releases are published
+ASSET = "Eshu-Windows.zip"  # the file attached to each release, made by release.ps1
+DISCORD = "https://discord.com/invite/FGsf2wtXQ4"
+CREATOR = "Major Smitty (Kevin L. Smith)"
+PROGRAM = ("Eshu.exe", "_internal")  # everything an update replaces; other files are left alone
+
+router = APIRouter(prefix="/api/about")
+restart = None  # set by desktop.py: closes Eshu so the new files can be put in place
+_state = {"state": "idle", "percent": 0, "error": ""}
+_lock = threading.Lock()
+
+
+def updates_dir() -> Path:
+    return Path(BASE_DATA_DIR) / "updates"
+
+
+def install_dir() -> Path | None:
+    """Where the running program lives, when it is the built Windows app."""
+    if sys.platform == "win32" and getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return None
+
+
+def _writable(folder: Path) -> bool:
+    try:
+        probe = folder / ".eshu-write-test"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        return True
+    except OSError:
+        return False
+
+
+def numbers(version: str) -> tuple[int, ...]:
+    found = re.match(r"\s*v?(\d+(?:\.\d+)*)", version or "")
+    parts = [int(n) for n in found[1].split(".")] if found else []
+    while parts and parts[-1] == 0:
+        parts.pop()  # 6.0 and 6.0.0 are the same version
+    return tuple(parts)
+
+
+def latest_release() -> dict | None:
+    """The newest published release, or None when nothing has been published."""
+    if not REPO:
+        raise HTTPException(400, "Updates aren't set up in this copy of Eshu yet.")
+    try:
+        response = httpx.get(f"https://api.github.com/repos/{REPO}/releases/latest", timeout=15,
+                             headers={"Accept": "application/vnd.github+json", "User-Agent": "Eshu"})
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        return response.json()
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(502, "Couldn't reach GitHub. Check the internet connection and try again.")
+
+
+def describe(release: dict | None) -> dict:
+    if not release:
+        return {"latest": VERSION, "newer": False, "notes": "", "page": "", "size": 0, "downloadable": False}
+    asset = next((a for a in release.get("assets", []) if a.get("name") == ASSET), None)
+    tag = str(release.get("tag_name") or "")
+    return {"latest": tag.lstrip("v"), "newer": numbers(tag) > numbers(VERSION), "notes": str(release.get("body") or "")[:8000],
+            "page": str(release.get("html_url") or ""), "size": (asset or {}).get("size", 0),
+            "downloadable": bool(asset and str(asset.get("digest") or "").startswith("sha256:"))}
+
+
+def fetch(asset: dict, target: Path) -> None:
+    """Download the release file and make sure it is exactly what GitHub lists."""
+    digest, size, got = hashlib.sha256(), int(asset.get("size") or 0), 0
+    try:
+        with httpx.stream("GET", asset["browser_download_url"], follow_redirects=True, timeout=httpx.Timeout(15, read=60),
+                          headers={"User-Agent": "Eshu"}) as response:
+            response.raise_for_status()
+            with target.open("wb") as out:
+                for chunk in response.iter_bytes(1024 * 256):
+                    out.write(chunk)
+                    digest.update(chunk)
+                    got += len(chunk)
+                    _state["percent"] = min(99, got * 100 // size) if size else 0
+    except httpx.HTTPError:
+        raise RuntimeError("The download stopped. Check the internet connection and try again.")
+    if got != size or "sha256:" + digest.hexdigest() != asset.get("digest"):
+        raise RuntimeError("The download doesn't match the release, so it wasn't installed.")
+
+
+def unpack(archive: Path, folder: Path) -> Path:
+    shutil.rmtree(folder, ignore_errors=True)
+    try:
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(folder)  # zipfile drops drive letters and ".." from names
+    except (zipfile.BadZipFile, OSError) as error:
+        raise RuntimeError(f"The update couldn't be unpacked ({type(error).__name__}). Check the free disk space.")
+    if not all((folder / name).exists() for name in PROGRAM):
+        raise RuntimeError("That release doesn't contain the Eshu program, so it wasn't installed.")
+    return folder
+
+
+# Runs after Eshu has closed. The old program is moved aside first and put back if anything fails.
+APPLY = r"""param([int]$ProcessId, [string]$New, [string]$Target, [string]$Result, [string]$Old)
+$ErrorActionPreference = "Stop"
+$names = "Eshu.exe", "_internal"
+function Report($ok, $message) { @{ ok = $ok; message = $message } | ConvertTo-Json | Set-Content -LiteralPath $Result -Encoding UTF8 }
+try {
+  Wait-Process -Id $ProcessId -Timeout 90 -ErrorAction SilentlyContinue
+  if (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) { throw "Eshu did not close." }
+  if (Test-Path -LiteralPath $Old) { Remove-Item -LiteralPath $Old -Recurse -Force }
+  New-Item -ItemType Directory -Force -Path $Old | Out-Null
+  try {
+    foreach ($name in $names) {
+      $path = Join-Path $Target $name
+      for ($try = 1; ; $try++) {
+        try { Move-Item -LiteralPath $path -Destination $Old; break }
+        catch { if ($try -ge 20) { throw }; Start-Sleep -Seconds 1 }
+      }
+    }
+    foreach ($name in $names) { Copy-Item -LiteralPath (Join-Path $New $name) -Destination $Target -Recurse }
+  } catch {
+    foreach ($name in $names) {
+      $saved = Join-Path $Old $name
+      if (Test-Path -LiteralPath $saved) {
+        $path = Join-Path $Target $name
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
+        Move-Item -LiteralPath $saved -Destination $Target
+      }
+    }
+    throw
+  }
+  Report $true "Eshu was updated."
+} catch {
+  Report $false "The update couldn't be installed, so the previous version was kept. $($_.Exception.Message)"
+}
+$exe = Join-Path $Target "Eshu.exe"
+if (Test-Path -LiteralPath $exe) { Start-Process -FilePath $exe -WorkingDirectory $Target }
+"""
+
+
+def start_helper(new: Path, target: Path) -> None:
+    folder = updates_dir()
+    script = folder / "apply.ps1"
+    script.write_text(APPLY, encoding="utf-8-sig")
+    # The restarted program must not think it is part of this running copy.
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEI"))}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    if sys.platform == "win32":  # or the helper would load, and lock, files from the folder being replaced
+        import ctypes
+        ctypes.windll.kernel32.SetDllDirectoryW(None)
+    subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", str(script),
+                      "-ProcessId", str(os.getpid()), "-New", str(new), "-Target", str(target),
+                      "-Result", str(folder / "result.json"), "-Old", str(folder / "previous")],
+                     env=env, cwd=str(folder), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def _install(asset: dict, target: Path) -> None:
+    from app.backup import snapshot
+    folder = updates_dir()
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        archive = folder / ASSET
+        _state.update(state="downloading", percent=0)
+        fetch(asset, archive)
+        _state.update(state="installing", percent=99)
+        new = unpack(archive, folder / "new")
+        archive.unlink(missing_ok=True)
+        snapshot(prune=False)  # a copy of the data from just before the new version touches it
+        (folder / "result.json").unlink(missing_ok=True)
+        start_helper(new, target)
+        _state.update(state="restarting", percent=100)
+        threading.Timer(2, restart).start()  # long enough for the page to show it
+    except Exception as error:
+        logging.exception("Update failed")
+        _state.update(state="failed", error=str(error) if isinstance(error, RuntimeError) else "The update failed. Nothing was changed.")
+    finally:
+        _lock.release()
+
+
+def _last_result() -> dict | None:
+    path = updates_dir() / "result.json"
+    try:
+        if time.time() - path.stat().st_mtime > 24 * 3600:  # old news
+            return None
+        return json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+
+
+@router.get("")
+def about(uid: int = Depends(require_user)):
+    with get_conn() as c:
+        row = c.execute("SELECT role FROM users WHERE id=?", (uid,)).fetchone()
+    admin = bool(row) and row["role"] == "admin"
+    target = install_dir()
+    return {"version": VERSION, "creator": CREATOR, "discord": DISCORD,
+            "releases": f"https://github.com/{REPO}/releases" if REPO else "",
+            "can_install": admin and bool(target) and restart is not None and _writable(target),
+            "installed_app": bool(target), "admin": admin,
+            "progress": dict(_state) if admin else None, "last": _last_result() if admin else None}
+
+
+@router.post("/check")
+def check(admin: int = Depends(require_admin)):
+    return describe(latest_release())
+
+
+@router.post("/install")
+def install(admin: int = Depends(require_admin)):
+    target = install_dir()
+    if not target or restart is None or not _writable(target):
+        raise HTTPException(400, "This copy of Eshu can't update itself. Download the new version instead.")
+    release = latest_release()
+    info = describe(release)
+    if not info["newer"] or not info["downloadable"]:
+        raise HTTPException(400, "There is no newer version that can be installed.")
+    if not _lock.acquire(blocking=False):
+        raise HTTPException(409, "An update is already running.")
+    _state.update(state="downloading", percent=0, error="")
+    asset = next(a for a in release["assets"] if a.get("name") == ASSET)
+    threading.Thread(target=_install, args=(asset, target), daemon=True).start()
+    return {"ok": True}

@@ -1,0 +1,55 @@
+ESHU — HELP
+
+Eshu is a Windows app that runs AI models on your own computer through Ollama.
+Settings -> About shows your version and checks for updates.
+
+GETTING STARTED
+1. Install Ollama (https://ollama.com/download) and open it.
+2. In PowerShell, download a model:  ollama pull qwen3.5:4b
+3. Run Eshu-Setup.exe, then start Eshu from the Start menu.
+4. Create your account. The first account is the admin.
+
+Closing the window leaves Eshu running in the system tray, so reminders and
+remote access keep working. To quit, right-click the tray icon.
+
+USE ESHU FROM YOUR PHONE OR ANOTHER COMPUTER
+1. Install Tailscale on both devices and sign in with the same account.
+2. In Eshu, open Settings -> Remote Access and turn it on.
+3. Open the address shown, or scan the code.
+Voice typing from another device needs the secure (https) address on the same page.
+This computer has to be on and awake, with Eshu running.
+
+DISCORD BOT (OPTIONAL)
+1. At https://discord.com/developers/applications create a New Application.
+2. Open its Bot page, choose Reset Token and copy the token. Keep it private.
+3. In Discord, turn on Settings -> Advanced -> Developer Mode, then right-click
+   your name and choose Copy User ID.
+4. In Eshu, open Settings -> Discord, paste both and save.
+5. Choose "Add bot to server", then send /help to the bot.
+No privileged intents are needed. Only the first user ID can see your Eshu data,
+and only in a direct message. What you share passes through Discord's servers.
+
+MORNING BRIEFING
+Set the time, topics, sections and weather city in Settings -> Discord. Use
+Preview there to try it. Eshu has to be running at briefing time.
+
+YOUR DATA
+Everything is kept in %APPDATA%\Eshu, apart from the program, so updates keep it.
+Automatic backups and their folder are set in Settings -> Backups.
+
+UNINSTALL
+Windows Settings -> Apps -> Installed apps -> Eshu. You are asked whether to
+keep your data.
+
+TROUBLESHOOTING
+- No models: make sure Ollama is open and you have downloaded a model.
+- Something fails: look at the end of %APPDATA%\Eshu\eshu.log.
+- Phone can't connect: check that Tailscale is on for both devices, then open
+  Settings -> Remote Access and press Check again.
+- "Port is taken": Eshu picks another one. Turn remote access on again.
+- Voice or dictation fails the first time: they download models once, so
+  connect to the internet and try again.
+
+START OVER (DELETES EVERYTHING)
+Quit Eshu from the tray, then delete the folder %APPDATA%\Eshu. This removes all
+accounts, chats, notes and files stored there. Back up first if unsure.
