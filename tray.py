@@ -18,13 +18,17 @@ def ask_running_copy_to_show() -> bool:
 
 
 class Tray:
-    def __init__(self, window, bundle: Path, data: Path, server_running):
+    def __init__(self, window, bundle: Path, data: Path, server_running, extra=()):
         import pystray
         from PIL import Image
         self.window, self.server_running, self.quitting = window, server_running, False
         self.off_file, self.told_file = data / "tray_off", data / "tray_told"
+
+        def item(label, act):  # pystray refuses a function that takes more than these two
+            return pystray.MenuItem(label, lambda _icon, _item: act())
         menu = pystray.Menu(
             pystray.MenuItem("Open Eshu", self.show, default=True),
+            *(item(label, act) for label, act in extra),
             pystray.MenuItem("Keep running when closed", self.toggle, checked=lambda _item: not self.off_file.exists()),
             pystray.MenuItem("Quit Eshu", self.quit))
         self.icon = pystray.Icon("Eshu", Image.open(bundle / "eshu.ico"), "Eshu", menu)

@@ -54,6 +54,21 @@ TOPICS = [
      "**The phone says the server can't be found, but the `http://100.…` address works:** open "
      "[Tailscale DNS settings](https://console.tailscale.com/admin/dns), add **Cloudflare Public DNS** under **Global nameservers**, "
      "turn on **Override DNS servers**, then switch Tailscale off and on on the phone."),
+    ("Link and Eshu Portal", r"\b(link|linked|unlink|portal|pair|second (pc|computer)|another (pc|computer)|other (pc|computer)|laptop|queue|waiting|in line|overload)\b",
+     "**Link** signs another device in to this Eshu without a password. **Eshu Portal** is Eshu on a second Windows PC, used as a window onto this one. "
+     "Models, chats and files stay on the main computer, which has to be on, awake and running Eshu.\n\n"
+     "1. On the main computer, turn on **Settings → Remote Access**.\n2. Open **Settings → Link** and press **Create link code**. A code works once and lasts 10 minutes.\n"
+     "3. **Second PC:** install Tailscale (same account) and Eshu, choose **Portal PC** when it first opens and enter the address and code. "
+     "If Eshu is already set up there, use **Settings → Link → Use this computer as a Portal instead**; its own data is kept but paused.\n"
+     "4. **Phone or browser:** scan the code.\n\n"
+     "**Settings → Link** also lists linked devices and unlinks them. Changing your password unlinks every other device. "
+     "To stop using a PC as a Portal, press **Disconnect this computer** on the same page there.\n\n"
+     "**Notifications:** Windows pop-ups from the main computer also appear on your Portals while Eshu is running there, even in the tray. "
+     "Pick the events in **Settings → Notifications**. Switch them off for one Portal in **Settings → General** on that computer.\n\n"
+     "**Several people at once:** replies that would overload the main computer wait in line and show their place. "
+     "People take turns, and automations wait for chats.\n\n"
+     "**This computer isn't linked:** it was unlinked on the main computer. Press **Link again** and enter a new code.\n\n"
+     "**The Portal can't reach Eshu:** check that Tailscale is on for both computers and that Eshu is running on the main one."),
     ("Discord bot and morning briefing", r"\b(discord|bot|briefing|morning)\w*",
      "1. Create an application at https://discord.com/developers/applications, open **Bot**, choose **Reset Token** and copy it. Keep it private.\n"
      "2. In Discord turn on **Developer Mode**, right-click your name and choose **Copy User ID**.\n"
@@ -71,7 +86,8 @@ TOPICS = [
      "Make a code in **Settings → General**. Other users can ask the admin for a new password."),
     ("Updates", r"\b(update|upgrade|version|release)\w*",
      "**Settings → About** shows the version, checks for updates and installs them. Eshu checks once a day and tells the admin; "
-     "you can switch that off there, and choose where the notice goes in **Settings → Notifications**."),
+     "you can switch that off there, and choose where the notice goes in **Settings → Notifications**.\n\n"
+     "**Portals** follow the main computer. After it is updated, each Portal shows a pop-up; press **Update this Portal** in **Settings → Link** there."),
     ("Data, backups and uninstalling", r"\b(data|backup|restore|uninstall|delete|wipe|reset|privacy|private|stored|offline)\w*",
      "Data is kept in `%APPDATA%\\Eshu`, apart from the program. **Settings → Backups** sets automatic backups and their folder.\n\n"
      "**Settings → General → Danger zone** wipes your chats, resets Eshu or uninstalls it. Uninstalling keeps your data unless you tick the delete box.\n\n"
@@ -85,7 +101,7 @@ TOPICS = [
 
 # Words that mean the question is about this app, when "Eshu" isn't said
 APP_WORDS = (r"\b(brain|copilot|repository analysis|humani[sz]er|incognito|local models|remote access|system center|"
-             r"danger zone|morning briefing|recovery code|tools button|secure address)\b")
+             r"danger zone|morning briefing|recovery code|tools button|secure address|link code|linked devices?)\b")
 QUESTION = r"\b(how (do|can|to)|where (is|do|are|can)|why (is|does|doesn'?t|won'?t|can'?t)|can (you|i)|what (is|does|are))\b"
 FEATURES = r"\b(settings|setting|sidebar|model|ollama|discord|tailscale|calendar|note|automation|backup|password|update)s?\b"
 

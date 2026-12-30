@@ -8,6 +8,7 @@ from app.about import DESKTOP_KEY
 from app.auth import hash_password, require_admin, verify_password
 from app.backup import log as audit_log
 from app.db import get_conn
+from app.link import revoke
 from app.security import failed, succeeded, throttled
 
 router = APIRouter(prefix="/api/recovery")
@@ -75,6 +76,7 @@ def reset(body: Reset, x_eshu_desktop: str = Header("")):
             raise HTTPException(403, "That username and recovery code don't match.")
         succeeded(key)
         c.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_password(body.new_password), row["id"]))
+        revoke(c, row["id"])
         c.execute("DELETE FROM sessions WHERE user_id=?", (row["id"],))
         code = issue(c, row["id"])  # the old code is used up
         audit_log(c, row["id"], "reset the password with the recovery code", "")

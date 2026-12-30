@@ -49,7 +49,7 @@ export default function SystemCenter() {
   const [section, setSection] = useState<"status" | "performance">("status");
   const [log, setLog] = useState<string | null>(null);
   const [note, setNote] = useState("");
-  const desktop = !!(window as any).pywebview;
+  const desktop = !!(window as any).pywebview?.api?.desktop_key;  // not in a Portal, where the folder is on another computer
 
   const refresh = useCallback(async () => {
     setLoading(true);

@@ -5,6 +5,7 @@ notes, calendar, other chats and tools (which can queue things to save) stay out
 """
 import asyncio
 import json
+from contextlib import aclosing
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -17,6 +18,7 @@ from app.research import research, guidance
 from app import footers
 from app.router import route
 from app.skills import relevant_skill_blocks_for_user, used_footer
+from app.turns import in_turn
 
 router = APIRouter(prefix="/api")
 
@@ -58,9 +60,10 @@ async def incognito_stream(payload: IncognitoPayload, user_id: int = Depends(req
         try:
             yield f"data: {json.dumps({'model': model, 'why': why, 'trimmed': trimmed})}\n\n"
             stream = research(model, messages, guidance=guidance("", skill_blocks)) if payload.mode == "research" else stream_chat(model, messages)
-            async for delta in stream:
-                item = delta if isinstance(delta, dict) else {"delta": delta}
-                yield f"data: {json.dumps(item)}\n\n"
+            async with aclosing(in_turn(user_id, model, stream)) as replies:
+                async for delta in replies:
+                    item = delta if isinstance(delta, dict) else {"delta": delta}
+                    yield f"data: {json.dumps(item)}\n\n"
             if skill_blocks:
                 yield f"data: {json.dumps({'meta': footers.split(used_footer(skill_blocks))[1]})}\n\n"
         except Exception as exc:

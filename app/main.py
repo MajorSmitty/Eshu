@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import aclosing
 import json
 import re
 import time
@@ -35,6 +36,7 @@ from app.security import Security, RequestBodyLimit, failed, succeeded, throttle
 from app.ollama_client import list_models, stream_chat
 from app.prompts import build_system_prompt
 from app import footers
+from app.turns import in_turn
 from app.skills import router as skills_router, relevant_skill_blocks_for_user, used_footer
 from app.router import route
 from app.research import research, guidance
@@ -70,7 +72,7 @@ async def collect_api_performance(request: Request, call_next):
         return response
     finally:
         path = request.url.path
-        if path.startswith("/api/") and not path.startswith("/api/analytics/"):
+        if path.startswith("/api/") and not path.startswith("/api/analytics/") and path not in QUIET_PATHS:
             # Store route templates where available; never store query strings or request bodies.
             route = request.scope.get("route")
             route_path = getattr(route, "path", path)
@@ -84,6 +86,7 @@ if ASSETS_DIR.exists():
 
 @app.on_event("startup")
 def on_startup() -> None:
+    quiet_log()
     init_db()
     init_sessions()
     init_notifications()
@@ -189,6 +192,10 @@ app.include_router(folders_router)
 from app import reference
 from app.phone_access import router as phone_router
 app.include_router(phone_router)
+from app.link import router as link_router
+app.include_router(link_router)
+from app.sync import router as sync_router, PATHS as QUIET_PATHS, quiet_log
+app.include_router(sync_router)
 
 @app.on_event("startup")
 async def on_bots() -> None:
@@ -493,12 +500,15 @@ async def chat_stream(chat_id: int, payload: ChatSendPayload, user_id: int = Dep
                 stream = chat_with_tools(user_id, model, ollama_messages, payload.tz, chat_id)
             else:
                 stream = stream_chat(model, ollama_messages)
-            async for delta in stream:
-                if isinstance(delta, dict):
-                    yield f"data: {json.dumps(delta)}\n\n"
-                    continue
-                chunks.append(delta)
-                yield f"data: {json.dumps({'delta': delta})}\n\n"
+            if not calendar_reply:
+                stream = in_turn(user_id, model, stream, stats)
+            async with aclosing(stream):  # so that Stop lets the next person in line start right away
+                async for delta in stream:
+                    if isinstance(delta, dict):
+                        yield f"data: {json.dumps(delta)}\n\n"
+                        continue
+                    chunks.append(delta)
+                    yield f"data: {json.dumps({'delta': delta})}\n\n"
             if chunks and not calendar_reply:
                 # What shaped the reply is sent beside it, so it isn't read aloud, copied or fed back.
                 notes = used_footer(skill_blocks)
@@ -524,7 +534,7 @@ async def chat_stream(chat_id: int, payload: ChatSendPayload, user_id: int = Dep
             # One line per turn. No message text is logged.
             # Keeps partial replies if the model fails or the tab closes.
             try:
-                record_model_turn(user_id, model, payload.mode, (time.monotonic() - started) * 1000, stats, error is None)
+                record_model_turn(user_id, model, payload.mode, (time.monotonic() - started - stats.get("waited", 0)) * 1000, stats, error is None)
             except Exception:
                 pass
             if chunks:

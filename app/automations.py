@@ -11,6 +11,7 @@ import logging
 import re
 import time
 import uuid
+from contextlib import aclosing
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -21,6 +22,7 @@ from pydantic import BaseModel, Field
 from app.auth import require_user
 from app.db import get_conn
 from app.events import between, describe_line
+from app.turns import text_in_turn
 
 router = APIRouter(prefix="/api/automations")
 log = logging.getLogger("eshu.automations")
@@ -569,10 +571,11 @@ async def _execute_step(uid: int, step: dict[str, Any], context: dict[str, Any])
             {"role": "user", "content": request},
         ]
         parts: list[str] = []
-        async for chunk in stream_chat(model, messages):
-            parts.append(chunk)
-            if sum(map(len, parts)) > 10000:
-                break
+        async with aclosing(text_in_turn(uid, model, stream_chat(model, messages), background=True)) as reply:
+            async for chunk in reply:
+                parts.append(chunk)
+                if sum(map(len, parts)) > 10000:
+                    break
         result = "".join(parts).strip()
         if not result:
             raise RuntimeError("The model returned an empty summary")
@@ -587,8 +590,9 @@ async def _execute_step(uid: int, step: dict[str, Any], context: dict[str, Any])
         model = await pick_model("research", [question])
         chunks: list[str] = []
         total = 0
-        async for item in research(model, [{"role": "user", "content": question}], include_images=False):
-            if isinstance(item, str):
+        found = research(model, [{"role": "user", "content": question}], include_images=False)
+        async with aclosing(text_in_turn(uid, model, found, background=True)) as reply:
+            async for item in reply:
                 chunks.append(item)
                 total += len(item)
                 if total >= 14000:

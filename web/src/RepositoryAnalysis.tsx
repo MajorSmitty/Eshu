@@ -134,7 +134,7 @@ export default function RepositoryAnalysis({ projects, admin, onChange, onUseRep
   const [turns, setTurns] = useState<Turn[]>([]);
   const [history, setHistory] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
-  const [asking, setAsking] = useState<{ question: string; answer: string; model: string } | null>(null);
+  const [asking, setAsking] = useState<{ question: string; answer: string; model: string; status?: string } | null>(null);
   const stop = useRef<AbortController | null>(null);
   const current = useRef<number | null>(null);
   current.current = selectedId;
@@ -213,7 +213,7 @@ export default function RepositoryAnalysis({ projects, admin, onChange, onUseRep
     const id = selectedId, controller = new AbortController();
     stop.current = controller;
     setError(""); setQuestion("");
-    let answer = "", model = "", failed = "";
+    let answer = "", model = "", failed = "", status = "";
     setAsking({ question: prompt, answer, model });
     try {
       const response = await fetch(`/api/repositories/${id}/ask`, {
@@ -232,11 +232,12 @@ export default function RepositoryAnalysis({ projects, admin, onChange, onUseRep
           const data = JSON.parse(line);
           if (data.error) failed = data.error;
           if (data.model) model = data.model;
+          if (data.status) status = data.status;
           if (data.token) answer += data.token;
           if (data.done) {
             const turn = { id: data.id, question: prompt, answer: data.answer, sources: data.sources, warnings: data.citation_warnings, model };
             setTurns((old) => [...old, turn]); setHistory((old) => [turn, ...old]); setAsking(null);
-          } else setAsking({ question: prompt, answer, model });
+          } else setAsking({ question: prompt, answer, model, status });
         }
         if (done) break;
       }
@@ -297,9 +298,9 @@ export default function RepositoryAnalysis({ projects, admin, onChange, onUseRep
   const hit = (h: Hit, i: number, extra?: ReactNode) => <div className="repo-hit" key={`${h.path}:${h.line}:${i}`}>
     <button onClick={() => void show(h.path, h.line)}><b>{h.name ?? `${h.path}:${h.line}`}</b><code>{h.name ? `${h.path}:${h.line}` : h.snippet}</code></button>{extra}
   </div>;
-  const reply = (t: { question: string; answer: string; model?: string }, extra?: ReactNode) => <article className="repo-turn">
+  const reply = (t: { question: string; answer: string; model?: string; status?: string }, extra?: ReactNode) => <article className="repo-turn">
     <p className="repo-question">{t.question}</p>
-    <div onClick={cite}>{t.answer ? <Markdown text={linkCitations(t.answer)} /> : <p className="system-muted">Reading the code…</p>}</div>
+    <div onClick={cite}>{t.answer ? <Markdown text={linkCitations(t.answer)} /> : <p className="system-muted">{t.status || "Reading the code…"}</p>}</div>
     {extra}
   </article>;
 

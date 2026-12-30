@@ -37,11 +37,13 @@ export default function About() {
     setChecking(false);
   }
   async function update() {
-    if (!confirm(`Update to ${found!.latest}? Eshu will back up your data, close and reopen. Anything being written now will stop.`)) return;
+    if (!confirm(`Update ${(window as any).pywebview?.api?.portal_info ? "the main PC " : ""}to ${found!.latest}? Eshu will back up your data, close and reopen. Anything being written now will stop.`)) return;
     setError("");
     try { await request("/about/install", {}); await load(); }
     catch (e) { setError((e as Error).message); }
   }
+
+  const inPortal = !!(window as any).pywebview?.api?.portal_info;
 
   if (!info) return <div className="list about-page">{error ? <p className="event-error" role="alert">{error}</p> : <p>Loading…</p>}</div>;
   return <div className="list about-page">
@@ -51,7 +53,8 @@ export default function About() {
     </div>
 
     <div className="about-card">
-      <h3>Updates</h3>
+      <h3>{inPortal ? "Updates for the main PC" : "Updates"}</h3>
+      {inPortal && <p className="system-muted">These are for the computer that runs Eshu. This Portal is updated in Settings → Link.</p>}
       {info.last && !running && <p className={info.last.ok ? "about-good" : "event-error"} role="status">{info.last.message}</p>}
       {!info.releases ? <p className="system-muted">Updates aren't set up in this copy of Eshu yet.</p>
         : !info.admin ? <p className="system-muted">Your Eshu admin can check for and install updates.</p>

@@ -22,6 +22,7 @@ import Icon from "./Icon";
 import SettingsNav from "./SettingsNav";
 import FileReply, { EarlierFiles } from "./FileReply";
 import PhoneAccess from "./PhoneAccess";
+import Link, { arrival, LinkBrowser } from "./Link";
 import Automations from "./Automations";
 import RepositoryAnalysis from "./RepositoryAnalysis";
 import About from "./About";
@@ -35,11 +36,12 @@ import Resizer from "./Resizer";
 import Prompts, { Mode } from "./Prompts";
 import logo from "./eshu.png";
 import Humanizer, { withoutOptions } from "./Humanizer";
+import { useSync } from "./useSync";
 import { ReplyInfo, ReplyText, splitSources, type ReplyNotes } from "./Reply";
 
 type Pane = "research" | "journal" | "general" | "humanize" | "debug";
 type KnowledgeSource = NonNullable<ReplyNotes["knowledge_sources"]>[number];
-type Msg = { role: string; content: string; model?: string | null; attachments?: Attachment[] | string | null; speakId?: string; knowledge_sources?: KnowledgeSource[]; meta?: ReplyNotes; meta_json?: string };
+type Msg = { id?: number; role: string; content: string; model?: string | null; attachments?: Attachment[] | string | null; speakId?: string; knowledge_sources?: KnowledgeSource[]; meta?: ReplyNotes; meta_json?: string };
 type User = { username: string; role: string };
 type Chat = { id: number; title: string; created_at?: string; project_id?: number | null; repository_id?: number | null; mode?: Pane | null; archived?: number };
 type RepositorySummary = { id: number; name: string; file_count: number; indexed_files?: number; project_id?: number | null };
@@ -65,9 +67,18 @@ const PROMPTS: [string, Pane, string][] = [
 async function api(path: string, body?: unknown, signal?: AbortSignal) {
   const res = await fetch("/api" + path, body === undefined ? undefined : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
+  }).catch((x) => {
+    if (x.name !== "TypeError") throw x;  // Stop was pressed
+    window.dispatchEvent(new Event("eshu-check"));
+    throw new Error("Can't reach the main PC right now. Check that it's on and that Eshu is running there.");
   });
   if (!res.ok) {
     const d = await res.json().catch(() => null);
+    if (res.status === 401 && path !== "/auth/login") window.dispatchEvent(new Event("eshu-check"));
+    if (!d && [502, 503, 504].includes(res.status)) {
+      window.dispatchEvent(new Event("eshu-check"));
+      throw new Error("Can't reach the main PC right now. Check that it's on and that Eshu is running there.");
+    }
     throw new Error(typeof d?.detail === "string" ? d.detail : `Request failed (${res.status})`);
   }
   return res;
@@ -83,15 +94,27 @@ function replyNotes(message: Msg): ReplyNotes {
 
 export default function App() {
   const [user, setUser] = useState<User | null>();
-  useEffect(() => { get("/auth/me").then(setUser, () => setUser(null)); }, []);
+  const [ended, setEnded] = useState(false);
+  const [linkCode, setLinkCode] = useState(arrival?.kind === "link" ? arrival.value : "");
+  const whoami = () => get("/auth/me").then(setUser, () => setUser(null));
+  useEffect(() => {
+    // A Portal opens Eshu with a ticket that signs it in.
+    if (arrival?.kind === "enter") api("/link/enter", { ticket: arrival.value }).then(whoami, whoami);
+    else whoami();
+  }, []);
   if (user === undefined) return null;
-  return user ? <Workspace user={user} onLogout={() => setUser(null)} /> : <Login onLogin={setUser} />;
+  if (linkCode) return <LinkBrowser code={linkCode} onSkip={() => setLinkCode("")} onLinked={() => whoami().then(() => setLinkCode(""))} />;
+  return user ? <Workspace user={user} onLogout={() => { setEnded(false); setUser(null); }} onEnded={() => {
+    // A Portal signs itself back in, or shows how to link again. Its first screen handles both.
+    const portal = (window as any).pywebview?.api?.reconnect;
+    if (portal) portal(); else { setEnded(true); setUser(null); }
+  }} /> : <Login onLogin={setUser} ended={ended} />;
 }
 
 // A touch keyboard has no Shift+Enter, so Enter starts a new line there and the button sends.
 const touch = window.matchMedia("(pointer: coarse)").matches;
 
-function Login({ onLogin }: { onLogin: (u: User) => void }) {
+function Login({ onLogin, ended }: { onLogin: (u: User) => void; ended: boolean }) {
   const [error, setError] = useState("");
   // Only the desktop window has this bridge; phones and browsers don't.
   const [desktop, setDesktop] = useState((window as any).pywebview?.api);
@@ -133,21 +156,23 @@ function Login({ onLogin }: { onLogin: (u: User) => void }) {
   return (
     <form className="login" onSubmit={submit} ref={form}>
       <img src={logo} alt="" /><h1>Eshu</h1>
+      {ended && <p role="status">You were signed out of this device. Sign in again to continue.</p>}
       <input name="username" placeholder="Username" aria-label="Username" autoComplete="username" autoCapitalize="none" autoCorrect="off" required />
       <div className="login-password">
         <input name="password" type={show ? "text" : "password"} placeholder="Password" aria-label="Password" autoComplete="current-password" autoCapitalize="none" required />
         <button type="button" aria-pressed={show} onClick={() => setShow(!show)}>{show ? "Hide" : "Show"}</button>
       </div>
-      {!desktop && <label><input type="checkbox" name="keep" /> Keep me signed in for 30 days</label>}
-      {desktop && <label><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember me on this computer</label>}
+      {!desktop?.remember_login && <label><input type="checkbox" name="keep" /> Keep me signed in for 30 days</label>}
+      {desktop?.remember_login && <label><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember me on this computer</label>}
       <button className="send" disabled={busy}>{busy ? "Signing in…" : "Log in"}</button>
       {desktop?.desktop_key && <button type="button" onClick={() => setForgot(true)}>Forgot password?</button>}
+      {desktop?.reconnect && <button type="button" onClick={() => desktop.reconnect()}>Sign back in with this Portal</button>}
       <p className="err">{error}</p>
     </form>
   );
 }
 
-function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
+function Workspace({ user, onLogout, onEnded }: { user: User; onLogout: () => void; onEnded: () => void }) {
   const [nav, setNav] = useState(NAV[0]);
   const [projectMode, setProjectMode] = useState(false);
   const [projectOpened, setProjectOpened] = useState(false);
@@ -272,6 +297,25 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
     reload();
   }, []);
 
+  const latest = useRef({ ids, busy });
+  latest.current = { ids, busy };
+  const { link, seen } = useSync({ chat: incognito ? undefined : ids[pane], busy, idle: !text && !source && !files.length && !msgs[pane].length }, {
+    onList: reload,
+    onChat: (id) => { get(`/chats/${id}/messages`).then((list: Msg[]) => {
+      const { ids, busy } = latest.current;  // something else may be open by now
+      const to = (Object.keys(ids) as Pane[]).find((p) => ids[p] === id);
+      if (to && !busy) setMsgs((m) => ({ ...m, [to]: list }));
+    }, () => {}); },
+    onGone: (id) => {
+      const to = (Object.keys(ids) as Pane[]).find((p) => ids[p] === id);
+      if (!to) return;
+      setIds((s) => ({ ...s, [to]: undefined })); setMsgs((s) => ({ ...s, [to]: [] }));
+      window.setTimeout(() => setNotice("That chat was deleted on another device."), 50);  // closing the chat clears notices
+    },
+    onBack: () => { setError(""); reload(); refreshModels(); },
+    onEnded,
+  });
+
   // Follow the reply only while the reader is already at the bottom.
   useEffect(() => { follow.current = true; }, [nav, ids[pane]]);
   useEffect(() => {
@@ -395,6 +439,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
       setProjectMode(false);
       setIds((s) => ({ ...s, [to]: id }));
       setMsgs((s) => ({ ...s, [to]: list }));
+      seen.current = { chat: id, last: list[list.length - 1]?.id ?? 0 };
       if (to === "humanize") {
         const first = [...list].reverse().find((m) => m.role === "user" && !/^Revise (your last rewrite|this version)/.test(m.content));
         setSource(first ? withoutOptions(first.content) : "");
@@ -591,7 +636,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
   function openTarget(target: string) {
     const query = new URLSearchParams(target.split("?")[1] ?? "");
     const settings = query.get("settings");
-    const wanted = ({ backups: "Backups", discord: "Discord", about: "About", "system-center": "System Center" } as Record<string, string>)[settings ?? ""];
+    const wanted = ({ backups: "Backups", discord: "Discord", about: "About", link: "Link", "system-center": "System Center" } as Record<string, string>)[settings ?? ""];
     if (wanted) { setTab(wanted); setNav("Settings"); }
     else if (query.get("view") === "automations") setNav("Automations");
     else if (query.get("view") === "approvals") go("Chat");
@@ -616,6 +661,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
   const projectModel = !model && current?.default_model && models.includes(current.default_model)
     ? { project: current.name, model: current.default_model } : undefined;
 
+  const mainPC = ["127.0.0.1", "localhost"].includes(window.location.hostname) && !(window as any).pywebview?.api?.portal_info ? "Eshu" : "the main PC";
   // Shared by the message box and the Humanizer.
   const options = <>
     {pane === "debug" && !incognito && repositories.length > 0 && <select value={repositoryContextId ?? ""} disabled={busy} onChange={(e) => changeRepositoryContext(e.target.value)} aria-label="Repository context">
@@ -639,8 +685,8 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
         <button className="menu" aria-label="Open navigation" aria-controls="workspace-nav" aria-expanded={menu} onClick={() => setMenu(!menu)}>☰</button>
         <b>Eshu</b>
         <span className="header-context">Local Workspace</span>
-        <span className={`connection ${models.length ? "connected" : "disconnected"}`} role="status" aria-live="polite">
-          <i aria-hidden="true" />{models.length ? "Ollama connected" : "No models found"}
+        <span className={`connection ${models.length && link !== "lost" ? "connected" : "disconnected"}`} role="status" aria-live="polite">
+          <i aria-hidden="true" />{link === "lost" ? "Not connected" : models.length ? "Ollama connected" : "No models found"}
         </span>
         <Bell onOpen={openTarget} onSettings={() => { setTab("Notifications"); setNav("Settings"); }} />
       </header>
@@ -729,6 +775,10 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
         onDragOver={(e) => { if (work && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true); } }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false); }}
         onDrop={(e) => { setDropping(false); if (work && e.dataTransfer.files.length) { e.preventDefault(); attach(Array.from(e.dataTransfer.files)); } }}>
+        {link === "lost" && <div className="ollama-banner" role="alert">
+          <span><b>Lost connection to {mainPC}.</b> Trying again every few seconds. Check that it's on, awake and running Eshu.</span>
+        </div>}
+        {link === "back" && <div className="ollama-banner good" role="status"><span><b>Connected again.</b></span></div>}
         {incognito && work && <div className="incognito" role="status">
           <span><Icon name="incognito" /> <b>Incognito.</b> Not saved to your chats. Memory, notes, past chats and tools are off.{pane === "research" && " Web searches still go online."}</span>
           <button disabled={busy} onClick={() => switchIncognito(false)}>Exit</button>
@@ -855,6 +905,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
         {nav === "Settings" && tab === "Local Models" && <LocalModels isAdmin={user.role === "admin"} showAuto={showAuto} selected={model} onSelect={chooseModel} onChange={() => refreshModels()} />}
         {nav === "Settings" && EXTRAS.includes(tab) && tab !== "Projects" && tab !== "Memory" && <Extras key={tab} view={tab} projects={projects} models={models} reload={reload} />}
         {nav === "Settings" && tab === "Remote Access" && user.role === "admin" && <PhoneAccess />}
+        {nav === "Settings" && tab === "Link" && <Link admin={user.role === "admin"} />}
         {nav === "Settings" && tab === "About" && <About />}
         {nav === "Settings" && tab === "Help" && <Help />}
         {nav === "Settings" && tab === "System Center" && user.role === "admin" && <SystemCenter />}

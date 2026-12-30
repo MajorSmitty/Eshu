@@ -107,17 +107,17 @@ begin
   Info.Top := Top;
   Info.Width := NeedsPage.SurfaceWidth;
   Info.AutoSize := False;
-  Info.Height := ScaleY(48);
+  Info.Height := ScaleY(64);
   Info.WordWrap := True;
   Info.Caption := Words;
   Get := TNewButton.Create(NeedsPage);
   Get.Parent := NeedsPage.Surface;
-  Get.Top := Top + ScaleY(52);
+  Get.Top := Top + ScaleY(68);
   Get.Width := ScaleX(180);
   Get.Height := ScaleY(25);
   Get.Caption := Button;
   Get.OnClick := OnClick;
-  Top := Top + ScaleY(96);
+  Top := Top + ScaleY(112);
 end;
 
 procedure InitializeWizard;
@@ -130,7 +130,7 @@ begin
     'Eshu needs the following on this computer. You can install it now or after setup.');
   Top := 0;
   if not HasOllama then
-    AddNeed(Top, 'Ollama runs the AI models. It was not found. Download it, install it, then come back and click Next.',
+    AddNeed(Top, 'Ollama runs the AI models. It was not found. Download it, install it, then come back and click Next. If this computer will only connect to Eshu on another one, you can skip it.',
       'Download Ollama', @GetOllama);
   if not HasWebView then
     AddNeed(Top, 'Microsoft Edge WebView2 draws the Eshu window. It was not found.',

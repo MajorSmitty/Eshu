@@ -33,6 +33,15 @@ def init_sessions() -> None:
         for column in ("created_at", "last_seen", "source", "agent"):
             if column not in have:
                 c.execute(f"ALTER TABLE sessions ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+        if "device_id" not in have:  # 0 for a sign-in with a password
+            c.execute("ALTER TABLE sessions ADD COLUMN device_id INTEGER NOT NULL DEFAULT 0")
+        # Devices that signed in with a link code. app/link.py looks after them; only a hash of each key is kept.
+        # AUTOINCREMENT, so the number of an unlinked device is never given to a new one.
+        c.execute("""CREATE TABLE IF NOT EXISTS linked_devices (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            name TEXT NOT NULL, kind TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL, last_seen TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '')""")
 
 
 def source_of(request: Request) -> str:
@@ -45,7 +54,8 @@ def source_of(request: Request) -> str:
     return "on this computer" if name in (*LOCAL, "testserver", "") else "through remote access"
 
 
-def create_session(user_id: int, response: Response, request: Request | None = None, remember: bool = False) -> str:
+def create_session(user_id: int, response: Response, request: Request | None = None, remember: bool = False,
+                   device_id: int = 0) -> str:
     _last_noted.pop(user_id, None)  # note the first request of a new sign-in
     token = secrets.token_urlsafe(32)
     now = datetime.now(timezone.utc)
@@ -53,9 +63,9 @@ def create_session(user_id: int, response: Response, request: Request | None = N
     with get_conn() as conn:
         conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now.isoformat(),))
         conn.execute(
-            "INSERT INTO sessions (token, user_id, expires_at, created_at, last_seen, source, agent) VALUES (?,?,?,?,?,?,?)",
+            "INSERT INTO sessions (token, user_id, expires_at, created_at, last_seen, source, agent, device_id) VALUES (?,?,?,?,?,?,?,?)",
             (token, user_id, expires_at, now.isoformat(), now.isoformat(), source_of(request) if request else "",
-             (request.headers.get("user-agent", "") if request else "")[:300]),
+             (request.headers.get("user-agent", "") if request else "")[:300], device_id),
         )
     response.set_cookie(
         key=COOKIE_NAME,
@@ -131,9 +141,9 @@ def _public_id(token: str) -> str:
 @router.get("/sessions")
 def sessions(uid: int = Depends(require_user), eshu_session: str | None = Cookie(default=None)):
     with get_conn() as c:
-        rows = c.execute("SELECT token, created_at, last_seen, source, agent FROM sessions "
-                         "WHERE user_id=? AND expires_at > ?", (uid, datetime.now(timezone.utc).isoformat())).fetchall()
-    found = [{"id": _public_id(r["token"]), "device": device_name(r["agent"]), "source": r["source"],
+        rows = c.execute("SELECT s.token, s.created_at, s.last_seen, s.source, s.agent, d.name AS linked FROM sessions s "
+                         "LEFT JOIN linked_devices d ON d.id=s.device_id WHERE s.user_id=? AND s.expires_at > ?", (uid, datetime.now(timezone.utc).isoformat())).fetchall()
+    found = [{"id": _public_id(r["token"]), "device": r["linked"] or device_name(r["agent"]), "linked": bool(r["linked"]), "source": r["source"],
               "created_at": r["created_at"], "last_seen": r["last_seen"], "current": r["token"] == eshu_session}
              for r in rows]
     return sorted(found, key=lambda s: (s["current"], s["last_seen"]), reverse=True)
@@ -141,12 +151,18 @@ def sessions(uid: int = Depends(require_user), eshu_session: str | None = Cookie
 
 @router.delete("/sessions/{session_id}")
 def end_session(session_id: str, uid: int = Depends(require_user), eshu_session: str | None = Cookie(default=None)):
-    """Signs out one other device, or every other one with 'others'."""
+    """Signs out one other device, or every other one with 'others'. A linked device is unlinked too, or it
+    would sign itself back in."""
+    from app.link import revoke
     with get_conn() as c:
-        rows = c.execute("SELECT token FROM sessions WHERE user_id=?", (uid,)).fetchall()
-        ended = [r["token"] for r in rows if r["token"] != eshu_session
+        rows = c.execute("SELECT token, device_id FROM sessions WHERE user_id=?", (uid,)).fetchall()
+        ended = [r for r in rows if r["token"] != eshu_session
                  and session_id in ("others", _public_id(r["token"]))]
-        c.executemany("DELETE FROM sessions WHERE token=?", [(t,) for t in ended])
+        c.executemany("DELETE FROM sessions WHERE token=?", [(r["token"],) for r in ended])
+        if session_id == "others":
+            revoke(c, uid, keep_token=eshu_session or "")
+        for number in {r["device_id"] for r in ended} - {0}:
+            revoke(c, uid, number, keep_token=eshu_session or "")
     if not ended and session_id != "others":
         raise HTTPException(404, "That sign-in has already ended.")
     return {"ok": True, "ended": len(ended)}

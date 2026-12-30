@@ -6,7 +6,7 @@ type Status = {
   port: number; saved_port: number; installed: boolean; signed_in: boolean; enabled: boolean;
   url: string | null; error?: string; secure: { available: boolean; enabled: boolean; url: string | null };
 };
-type Session = { id: string; device: string; source: string; last_seen: string; current: boolean };
+type Session = { id: string; device: string; linked: boolean; source: string; last_seen: string; current: boolean };
 
 const DOWNLOAD = "https://tailscale.com/download";
 const CERTIFICATES = "https://login.tailscale.com/admin/dns";
@@ -142,7 +142,7 @@ export default function PhoneAccess() {
       </div>}
       {on && <details className="card">
         <summary>Add another device</summary>
-        <p>Install Tailscale on it and sign in with the same account, then open the address above. On a phone, use your browser's <strong>Add to Home Screen</strong> to get an Eshu icon.</p>
+        <p>Install Tailscale on it and sign in with the same account, then open the address above. <strong>Settings → Link</strong> can sign it in without a password. On a phone, use your browser's <strong>Add to Home Screen</strong> to get an Eshu icon.</p>
         <QR url={DOWNLOAD} caption="Scan to get Tailscale (not the Eshu address)" />
       </details>}
 
@@ -150,12 +150,12 @@ export default function PhoneAccess() {
         <h3>Where you're signed in</h3>
         <ul className="remote-sessions">
           {sessions.map((d) => <li key={d.id}>
-            <span><strong>{d.device}{d.current && <span className="remote-tag">This one</span>}</strong>
+            <span><strong>{d.device}{d.linked && <span className="remote-tag">Linked</span>}{d.current && <span className="remote-tag">This one</span>}</strong>
               <small>{[d.source, "active " + when(d.last_seen)].filter(Boolean).join(" · ")}</small></span>
-            {!d.current && <button type="button" onClick={() => signOut(d.id)}>Sign out</button>}
+            {!d.current && <button type="button" onClick={() => signOut(d.id)}>{d.linked ? "Unlink" : "Sign out"}</button>}
           </li>)}
         </ul>
-        {sessions.length > 2 && <button type="button" onClick={() => confirm("Sign out every other device?") && signOut("others")}>Sign out all others</button>}
+        {sessions.length > 2 && <button type="button" onClick={() => confirm("Sign out every other device? Linked devices are unlinked too.") && signOut("others")}>Sign out all others</button>}
       </div>
 
       <details className="card">

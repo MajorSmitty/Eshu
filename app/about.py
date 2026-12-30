@@ -24,7 +24,7 @@ from app.config import BASE_DATA_DIR
 from app.db import get_conn
 from app.security import failed, succeeded, throttled
 
-VERSION = "6.1.1"  # raise this before building each release
+VERSION = "7.0.0"  # raise this before building each release
 REPO = "MajorSmitty/Eshu"  # where releases are published
 ASSET = "Eshu-Windows.zip"  # the file attached to each release, made by release.ps1
 DISCORD = "https://discord.com/invite/FGsf2wtXQ4"
@@ -82,6 +82,17 @@ def latest_release() -> dict | None:
         return response.json()
     except (httpx.HTTPError, ValueError):
         raise HTTPException(502, "Couldn't reach GitHub. Check the internet connection and try again.")
+
+
+def release_for(version: str) -> dict | None:
+    """The published release with this version number, for a Portal that follows its main computer."""
+    try:
+        response = httpx.get(f"https://api.github.com/repos/{REPO}/releases", params={"per_page": 50}, timeout=15,
+                             headers={"Accept": "application/vnd.github+json", "User-Agent": "Eshu"})
+        response.raise_for_status()
+        return next((r for r in response.json() if not r.get("draft") and numbers(str(r.get("tag_name"))) == numbers(version)), None)
+    except (httpx.HTTPError, ValueError):
+        raise RuntimeError("Couldn't reach GitHub. Check the internet connection and try again.")
 
 
 def describe(release: dict | None) -> dict:
@@ -180,7 +191,7 @@ def start_helper(new: Path, target: Path) -> None:
                      env=env, cwd=str(folder), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
-def _install(asset: dict, target: Path) -> None:
+def _install(asset: dict, target: Path, backup: bool = True) -> None:
     from app.backup import snapshot
     folder = updates_dir()
     try:
@@ -191,7 +202,8 @@ def _install(asset: dict, target: Path) -> None:
         _state.update(state="installing", percent=99)
         new = unpack(archive, folder / "new")
         archive.unlink(missing_ok=True)
-        snapshot(prune=False)  # a copy of the data from just before the new version touches it
+        if backup:
+            snapshot(prune=False)  # a copy of the data from just before the new version touches it
         (folder / "result.json").unlink(missing_ok=True)
         start_helper(new, target)
         _state.update(state="restarting", percent=100)

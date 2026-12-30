@@ -287,6 +287,8 @@ def restore_snapshot(body: Restore, admin: int = Depends(require_admin)):
         src.close()
         dst.close()
     init_db()
+    from app.auth import init_sessions
+    init_sessions()
     init_features()
     from app.library import init_library
     init_library()
@@ -311,10 +313,13 @@ def restore_snapshot(body: Restore, admin: int = Depends(require_admin)):
         c.executemany("INSERT INTO audit (at, actor, action, target) VALUES (?,?,?,?)", history)
         c.execute("INSERT INTO audit (actor, action, target) VALUES (?, 'restored a backup', ?)", (who, body.name))
         c.execute("DELETE FROM sessions")
+        c.execute("DELETE FROM linked_devices")  # or one that was unlinked since would work again
     return {"ok": True}
 
 def kind(action: str) -> str:
     if "sign" in action and ("signed in" in action or "sign in" in action or "signed out" in action):
+        return "Sign-ins"
+    if "linked the device" in action:
         return "Sign-ins"
     if "backup" in action:
         return "Backups"

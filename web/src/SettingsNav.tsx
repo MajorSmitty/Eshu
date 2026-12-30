@@ -2,7 +2,7 @@ const GROUPS: [string, string[], boolean?][] = [
   ["You", ["General", "Projects", "Memory", "Notifications"]],
   ["Assistant", ["Local Models", "Text-to-Speech", "Skills"]],
   ["Data", ["Brain", "Import"]],
-  ["Connections", ["Discord", "Remote Access"]],
+  ["Connections", ["Discord", "Link", "Remote Access"]],
   ["Admin", ["System Center", "Users", "Backups", "Activity Log"], true],
   ["Eshu", ["Help", "About"]],
 ];

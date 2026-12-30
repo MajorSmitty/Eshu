@@ -4,6 +4,7 @@ from app import discord_token, discordbot
 from app.auth import COOKIE_NAME, hash_password, require_admin
 from app.db import get_conn
 from app.backup import log, username
+from app.link import revoke
 
 router = APIRouter(prefix="/api/admin/users")
 
@@ -71,6 +72,7 @@ def sign_out(user_id: int, admin: int = Depends(require_admin),
              eshu_session: str | None = Cookie(default=None, alias=COOKIE_NAME)):
     with get_conn() as c:
         exists(c, user_id)
+        revoke(c, user_id, keep_token=eshu_session or "")
         c.execute("DELETE FROM sessions WHERE user_id=? AND token != ?", (user_id, eshu_session or ""))
         log(c, admin, "signed out all devices of the account", username(c, user_id))
     return {"ok": True}
@@ -87,6 +89,7 @@ def set_password(user_id: int, body: Password, admin: int = Depends(require_admi
         c.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_password(body.password), user_id))
         log(c, admin, "changed the password of", username(c, user_id))
         # Signs that account out everywhere.
+        revoke(c, user_id, keep_token=eshu_session or "")
         c.execute("DELETE FROM sessions WHERE user_id=? AND token != ?", (user_id, eshu_session or ""))
     return {"ok": True}
 
@@ -101,6 +104,7 @@ async def delete_user(user_id: int, admin: int = Depends(require_admin)):
     with get_conn() as c:
         log(c, admin, "deleted the account", username(c, user_id))
         erase_data(c, user_id)
+        revoke(c, user_id)
         c.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
         c.execute("DELETE FROM users WHERE id=?", (user_id,))
     refresh_search()

@@ -425,7 +425,6 @@ main > .err { padding: 0 clamp(16px, 3vw, 24px); }
 .login input:not([type="checkbox"]) { width: 100%; min-height: 46px; }
 .login label { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .login .send { min-height: 46px; text-align: center; }
-.brand img, .login img, .about-head img { filter: drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff); }
 
 @media (hover: none) {
   .item button:not(.title), .copy { opacity: 1; }
@@ -2212,3 +2211,8 @@ button.repo-link { min-height: 0; padding: 0 2px; border: 0; background: none; c
 .about-watch input { width: auto; }
 .encyclopedia p { margin: 0 0 10px; }
 .encyclopedia .row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.remote-address code.link-code { font: 600 20px Consolas, ui-monospace, monospace; letter-spacing: 2px; }
+.remote-sessions li > .link-actions { flex-direction: row; flex: 0 0 auto; gap: 8px; }
+@media (max-width: 480px) { .remote-sessions li:has(.link-actions) { flex-direction: column; align-items: stretch; } }
+.ollama-banner.good { border-color: #2f7d55; background: #14261d; }

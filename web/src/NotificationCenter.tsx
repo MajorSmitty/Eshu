@@ -29,7 +29,7 @@ export default function NotificationCenter() {
   const { connected, configured } = settings.discord;
 
   return <div className="list notification-center">
-    <div><h2>Notifications</h2><p className="system-muted">Tick where each kind of event should reach you. Read them from the bell at the top.</p></div>
+    <div><h2>Notifications</h2><p className="system-muted">Tick where each kind of event should reach you. Read them from the bell at the top.{settings.windows && " Windows pop-ups also appear on your Portals."}</p></div>
     {error && <div className="card out" role="alert">{error}</div>}
     <section className="card notification-settings">
       <table className="notification-grid">

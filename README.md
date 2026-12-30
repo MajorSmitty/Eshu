@@ -46,6 +46,9 @@ Created by **Major Smitty** (Kevin L. Smith). [Join the Discord](https://discord
 - **Auto model selection** picks a suitable installed model for each message, or you choose one yourself.
 
 ### Use it from elsewhere
+- **Eshu Portal**: install Eshu on a second PC and use the one on your main computer. The models and your data stay on the main one, your notifications pop up on both, and the Portal can update itself to match.
+- **Link** signs in another PC, phone or browser with a one-time code instead of your password. You can unlink any device.
+- **Several people at once**: when replies would overload the main computer, they wait in line, show their place, and people take turns.
 - **Phone and other devices** through [Tailscale](https://tailscale.com), a private connection to your PC, with an optional secure `https://` address.
 - **Discord bot** for chatting, web research, reminders and your calendar, using your own bot.
 - **Morning briefing** in Discord with weather, events, tasks and headlines, written and spoken. An optional AI news summary is fact-checked against the articles before it's sent.
@@ -65,10 +68,15 @@ Created by **Major Smitty** (Kevin L. Smith). [Join the Discord](https://discord
 2. **Download `Eshu-Setup.exe`** from [Releases](../../releases/latest).
 3. **Run it.** If Windows says it protected your PC, click **More info**, then **Run anyway**. Do this only for a copy downloaded from this page.
 4. **Start Eshu** from the Start menu.
-5. **Create your account.** The first account is the admin.
+5. **Choose Main PC and create your account.** The first account is the admin.
 6. **Choose your first model** when Eshu offers it. It suggests ones that fit your computer, and you can add more later.
 
 Have a suggestion? [Send feedback](https://forms.gle/qJqc83KR9XG9rEA89), or use **Give feedback** in **Settings → About**.
+
+### Use your Eshu on a second PC
+1. Install [Tailscale](https://tailscale.com/download) on both computers and sign in with the same account.
+2. On the main computer, turn on **Settings → Remote Access**, then press **Create link code** in **Settings → Link**.
+3. Install Eshu on the second computer. When it first opens, choose **Portal PC** and enter the address and code. Ollama isn't needed there.
 
 Eshu tells you when a new version is out. To update, open **Settings → About** and click **Check for updates**.
 
@@ -82,7 +90,7 @@ Chatting with a downloaded model works offline. You need a connection for:
 ## Good to know
 - AI models can be wrong. Check anything important.
 - Reminders and automations only run while Eshu is running. You can set it to start with Windows.
-- To reach Eshu from your phone, your PC has to be on and awake.
+- To reach Eshu from your phone or a Portal, your main PC has to be on and awake.
 - Your data is kept in `%APPDATA%\Eshu`, separate from the program, so updates don't remove it.
 
 ## Building from source
@@ -99,6 +107,8 @@ The app is created in `dist\Eshu`. To make the installer, install [Inno Setup](h
 | `app/` | The Python server |
 | `web/` | The React interface |
 | `desktop.py`, `tray.py` | The Windows window and tray icon |
+| `portal.py` | Eshu Portal, the window onto another computer's Eshu |
+| `LINK.md` | How other apps can link to Eshu |
 | `build_reference.py` | Builds the offline coding reference |
 
 ## Third-party software

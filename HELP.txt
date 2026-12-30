@@ -7,7 +7,7 @@ It also has a Give feedback button for suggestions and problems.
 GETTING STARTED
 1. Install Ollama (https://ollama.com/download) and open it.
 2. Run Eshu-Setup.exe, then start Eshu from the Start menu.
-3. Create your account. The first account is the admin.
+3. Choose Main PC, then create your account. The first account is the admin.
 4. Choose your first model when Eshu offers it. Later: Settings -> Local Models.
 
 Closing the window leaves Eshu running in the system tray, so reminders and
@@ -19,6 +19,17 @@ USE ESHU FROM YOUR PHONE OR ANOTHER COMPUTER
 3. Open the address shown, or scan the code.
 Voice typing from another device needs the secure (https) address on the same page.
 This computer has to be on and awake, with Eshu running.
+
+ESHU PORTAL: USE THIS ESHU FROM A SECOND PC
+1. On the main PC, turn on Settings -> Remote Access.
+2. Open Settings -> Link and press Create link code.
+3. On the second PC, install Tailscale (same account) and Eshu. Choose "Portal PC"
+   when it first opens and enter the address and code. Ollama isn't needed there.
+Models, chats and files stay on the main PC. If several people chat at once, replies
+that would overload it wait in line and show their place. Settings -> Link lists every linked
+device and can unlink it. After updating the main PC, press Update this Portal
+there on the second one. Before uninstalling Eshu from a second PC, press
+Disconnect this computer on that page.
 
 DISCORD BOT (OPTIONAL)
 1. At https://discord.com/developers/applications create a New Application.
@@ -56,6 +67,8 @@ TROUBLESHOOTING
 - Something fails: look at the end of %APPDATA%\Eshu\eshu.log.
 - Phone can't connect: check that Tailscale is on for both devices, then open
   Settings -> Remote Access and press Check again.
+- A Portal can't connect: check that Tailscale is on for both PCs and that Eshu is
+  open on the main one. If its address changed, disconnect and link again.
 - "Port is taken": Eshu picks another one. Turn remote access on again.
 - Voice or dictation fails the first time: they download models once, so
   connect to the internet and try again.

@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from app import pcnotify
+from app import alerts, pcnotify
 from app.auth import require_user
 from app.db import get_conn
 
@@ -26,6 +26,7 @@ CATEGORIES = {
     "backup_failure": "Backup failed",
     "discord_disconnect": "Discord disconnected",
     "update_available": "New Eshu version",
+    "device_linked": "New device linked",
 }
 ADMIN_ONLY = {"service_failure", "backup_success", "backup_failure", "update_available"}
 QUIET = {"automation_success", "backup_success"}  # routine good news is off until asked for
@@ -120,7 +121,9 @@ def create_notification(user_id: int, category: str, title: str, body: str = "",
                 "INSERT INTO notifications(user_id,category,title,body,target) VALUES(?,?,?,?,?)",
                 (user_id, category, title[:180], body[:1000], target[:300])).lastrowid)
             _prune(c, user_id)
-    # Pop-ups appear on this PC, so only the admin's events show there.
+    if route["windows"]:
+        alerts.push(user_id, title, body or CATEGORIES[category])  # for this person's Portals
+    # Pop-ups on this PC are for the admin only.
     if route["windows"] and pcnotify.show and _is_admin(user_id):
         try:
             pcnotify.show(title, body or CATEGORIES[category])
@@ -232,10 +235,11 @@ def get_preferences(uid: int = Depends(require_user)):
         connected = bool(uid in discord_running and discord_running[uid][0].is_ready())
     except Exception:
         configured = connected = False
+    from app.link import has_portal
     admin = _is_admin(uid)
     return {"routes": _routes(uid),
             "events": [{"key": k, "label": v} for k, v in CATEGORIES.items() if admin or k not in ADMIN_ONLY],
-            "windows": bool(pcnotify.show) and admin,
+            "windows": (bool(pcnotify.show) and admin) or has_portal(uid),
             "discord": {"configured": configured, "connected": connected}}
 
 
@@ -251,9 +255,15 @@ def save_preferences(body: Preferences, uid: int = Depends(require_user)):
 
 @router.post("/windows/test")
 def test_windows(uid: int = Depends(require_user)):
-    if not (pcnotify.show and _is_admin(uid)):
-        raise HTTPException(409, "Windows pop-ups work only in the desktop app, for the admin account.")
-    pcnotify.show("Eshu test notification", "Windows pop-ups are working.")
+    from app.link import has_portal
+    here, portals = bool(pcnotify.show) and _is_admin(uid), has_portal(uid)
+    if not (here or portals):
+        raise HTTPException(409, "Windows pop-ups work in a Portal, and for the admin in the desktop app.")
+    test = "Eshu test notification", "Windows pop-ups are working."
+    if portals:
+        alerts.push(uid, *test)
+    if here:
+        pcnotify.show(*test)
     return {"ok": True}
 
 

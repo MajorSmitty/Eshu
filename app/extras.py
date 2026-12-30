@@ -6,6 +6,7 @@ from app.auth import COOKIE_NAME, hash_password, require_user, verify_password
 from app.backup import log
 from app.db import get_conn
 from app.features import own
+from app.link import revoke
 
 router = APIRouter(prefix="/api")
 
@@ -116,6 +117,7 @@ def password(body: Change, uid: int = Depends(require_user), token: str = Cookie
         if not verify_password(body.current, row[0]):
             raise HTTPException(400, "Current password is wrong")
         c.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_password(body.new), uid))
+        revoke(c, uid, keep_token=token)  # linked devices would otherwise sign themselves back in
         c.execute("DELETE FROM sessions WHERE user_id=? AND token!=?", (uid, token))
         log(c, uid, "changed their own password")
     return {"ok": True}
