@@ -25,8 +25,9 @@ CATEGORIES = {
     "backup_success": "Backup completed",
     "backup_failure": "Backup failed",
     "discord_disconnect": "Discord disconnected",
+    "update_available": "New Eshu version",
 }
-ADMIN_ONLY = {"service_failure", "backup_success", "backup_failure"}
+ADMIN_ONLY = {"service_failure", "backup_success", "backup_failure", "update_available"}
 QUIET = {"automation_success", "backup_success"}  # routine good news is off until asked for
 CHANNELS = ("app", "windows", "discord")
 KEEP_READ_DAYS, KEEP_DAYS, KEEP_COUNT = 30, 90, 200

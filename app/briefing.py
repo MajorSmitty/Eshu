@@ -1,7 +1,8 @@
 """The morning briefing, and quick notes, for the bot owner's direct messages.
 
 gather() collects the facts once; render() writes them and speech_script() says them.
-Nothing is rewritten by a model, so neither version can add or change anything.
+The only text a model writes is the optional news summary (newsdesk.py), which is fact-checked
+before either version is made. Everything else is copied as it is.
 """
 import logging, re, unicodedata
 from datetime import datetime, timedelta
@@ -33,12 +34,18 @@ def clock(text: str) -> str | None:
 
 
 def news(topic: str) -> list[dict]:
+    """Stories from the past day, searched two ways. Looks back a week when the day has none."""
     from ddgs import DDGS
-    try:
-        return list(DDGS().news(topic, timelimit="d", max_results=8))
-    except Exception:
-        logging.exception("News search failed")
-        return []
+    for span in ("d", "w"):
+        found = []
+        for query in (topic, f"{topic} news"):
+            try:
+                found += [{**item, "older": span == "w"} for item in DDGS().news(query, timelimit=span, max_results=8)]
+            except Exception:
+                logging.info("News search failed", exc_info=True)
+        if found:
+            return found
+    return []
 
 
 def topic_title(topic: str) -> str:
@@ -56,22 +63,59 @@ def headline(title: str, source: str) -> str:
     return text[:160]
 
 
+def title_words(title: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", title.lower()) if len(w) > 2}
+
+
+def alike(a: set, b: set) -> float:
+    return len(a & b) / (len(a | b) or 1)
+
+
+def preview(body: str, most: int = 220) -> str:
+    """The start of the news search's own description, cut at a sentence where possible."""
+    text = re.sub(r"https?://\S+", "", " ".join(str(body or "").split()))
+    if len(text) > most:
+        head = text[:most]
+        end = max(head.rfind(". "), head.rfind("! "), head.rfind("? "))
+        text = head[:end + 1] if end >= 60 else head.rsplit(" ", 1)[0] + "…"
+    return text.lstrip("#>*-_` ")
+
+
+def candidates(topic: str) -> list[dict]:
+    """Usable stories, the ones that are clearly about the topic first."""
+    wanted = set(re.findall(r"[a-z0-9]+", topic.lower())) - {"news", "the", "and", "of"}
+    found, urls = [], set()
+    for item in news(topic):
+        url, source = str(item.get("url", "")), str(item.get("source") or "")
+        title = headline(str(item.get("title") or ""), source)
+        if not title_words(title) or not url.startswith("http") or url in urls:
+            continue
+        urls.add(url)
+        body = " ".join(str(item.get("body") or "").split())
+        match = (2 * len(wanted & set(re.findall(r"[a-z0-9]+", title.lower())))
+                 + len(wanted & set(re.findall(r"[a-z0-9]+", body.lower()))))
+        found.append({"title": title, "source": source, "url": url, "body": body[:600], "snippet": preview(body),
+                      "date": str(item.get("date") or "")[:10] if item.get("older") else "", "match": match})
+    return sorted(found, key=lambda s: -s["match"])  # equal matches keep the search's order
+
+
 def stories(topics: str) -> list[tuple[str, list[dict]]]:
-    """Up to 3 headlines a topic, never the same story twice."""
+    """Up to 3 headlines a topic, spread across publishers, never the same story twice."""
     seen: list[set] = []
     out = []
     for topic in topics_list(topics):
-        kept = []
-        for item in news(topic):
-            url, source = str(item.get("url", "")), str(item.get("source") or "")
-            title = headline(str(item.get("title") or ""), source)
-            words = {w for w in re.findall(r"[a-z0-9]+", title.lower()) if len(w) > 2}
-            if not words or not url.startswith("http") or any(len(words & old) / len(words | old) > 0.5 for old in seen):
-                continue
-            seen.append(words)
-            kept.append({"title": title, "source": source, "url": url})
-            if len(kept) == 3:
-                break
+        found, kept = candidates(topic), []
+        for new_publisher in (True, False):
+            for story in found:
+                words = title_words(story["title"])
+                if (len(kept) == 3 or any(alike(words, old) > 0.5 for old in seen)
+                        or (new_publisher and any(story["source"] == k["source"] for k in kept))):
+                    continue
+                seen.append(words)
+                # Another publisher running much the same headline is a sign the story is real.
+                story["also"] = next((o["source"] for o in found if o["source"] and o["source"] != story["source"]
+                                      and alike(words, title_words(o["title"])) >= 0.4), "")
+                kept.append(story)
         out.append((topic_title(topic), kept))
     return out
 
@@ -185,6 +229,13 @@ def due_day(due: str) -> str:
     return f"{when:%b} {when.day}"
 
 
+def story_date(day: str) -> str:
+    try:
+        return short_date(datetime.strptime(day, "%Y-%m-%d"))
+    except ValueError:
+        return day
+
+
 def render(data: dict) -> str:
     """The written briefing, as Discord markdown."""
     today = data["now"]
@@ -216,9 +267,22 @@ def render(data: dict) -> str:
         lines += ["", "**To do**", *(rows or ["- Nothing open"])]
     if data.get("notes"):
         lines += ["", "**Pinned notes**", *(f"- **{t}**" + (f": {r}" if r else "") for t, r in data["notes"])]
+    checked = data.get("summaries", {})
     for topic, found in data.get("news", []):
-        lines += ["", f"**{topic}**", *([f"- {n['title']} ({n['source'] or 'source'}) <{n['url']}>" for n in found]
-                                       or ["- No new stories found"])]
+        lines += ["", f"**{topic}**"]
+        if checked.get(topic):
+            lines += [f"> {' '.join(checked[topic])}", "-# AI summary of these stories, checked against the articles."]
+        elif topic in checked and found:
+            lines.append("-# No summary: it couldn't be confirmed against the articles.")
+        for n in found:
+            where = n["source"] or "source"
+            where += f", also reported by {n['also']}" if n.get("also") else ""
+            where += f", {story_date(n['date'])}" if n.get("date") else ""
+            lines.append(f"- {n['title']} ({where}) <{n['url']}>")
+            if n.get("snippet"):
+                lines.append(f"  {n['snippet']}")
+        if not found:
+            lines.append("- No new stories found")
     return "\n".join(lines)
 
 
@@ -291,9 +355,8 @@ def spoken_date(when: datetime) -> str:
 def say(text: str) -> str:
     """Text as it should be heard: no links, symbols or markup."""
     text = re.sub(r"<?https?://\S+>?", "", str(text))
-    text = re.sub(r"\$(\d+(?:\.\d+)?)\s?(bn|k|m|b|t)?\b",
-                  lambda m: f"{m[1]} {MONEY[m[2].lower()] + ' ' if m[2] else ''}dollars", text, flags=re.I)
-    text = re.sub(r"\$(\d[\d,.]*\d)\s?(million|billion|trillion)?", lambda m: f"{m[1]} {m[2] or ''} dollars", text)
+    text = re.sub(r"\$(\d+(?:[,.]\d+)*)(?:\s?(million|billion|trillion|bn|k|m|b|t)\b)?",
+                  lambda m: f"{m[1]} {MONEY.get(m[2].lower(), m[2].lower()) + ' ' if m[2] else ''}dollars", text, flags=re.I)
     text = re.sub(r"\bvs\.?(?=\s)", "versus", text).replace("&", " and ").replace("w/", "with ")
     text = re.sub(r"#(?=\d)", "number ", text)
     text = re.sub(r"\s*[(\[{]([^)\]}]*)[)\]}]", r", \1,", text)
@@ -371,14 +434,29 @@ def speech_script(data: dict, max_chars: int = 5400) -> list[str]:
     if found:
         outro = "The story links are in your message. " + outro
     room = max_chars - sum(map(len, parts)) - len(outro)
+    checked = data.get("summaries", {})
     for index, (topic, items) in enumerate(found):
         start = f"Now for the headlines. First, {say(topic)}." if not index else \
             f"{'Finally,' if index == len(found) - 1 else 'Next,'} {say(topic)}."
+        share = room // (len(found) - index)  # so the first topic can't use up everyone's time
         text = [start]
+        if checked.get(topic):
+            summed = " ".join(["In short.", *(sentence(say(s)) for s in checked[topic])])
+            if len(start) + len(summed) < share:
+                text.append(summed)
         for item in items:
             source = say(item["source"])
             line = sentence((f"From {source}: " if source else "") + say(item["title"]))
-            if len(" ".join([*text, line])) > room:
+            if item.get("date"):
+                line = f"On {spoken_date(datetime.strptime(item['date'], '%Y-%m-%d'))}. {line}" \
+                    if re.fullmatch(r"\d{4}-\d\d-\d\d", item["date"]) else line
+            more = item.get("snippet", "")
+            # Only whole sentences are read; a cut-off one sounds broken. A summary replaces them.
+            if more.endswith((".", "!", "?")) and not checked.get(topic):
+                longer = f"{line} {sentence(say(more))}"
+                if len(" ".join([*text, longer])) <= share:
+                    line = longer
+            if len(" ".join([*text, line])) > share:
                 break
             text.append(line)
         if len(text) == 1:

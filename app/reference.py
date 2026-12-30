@@ -9,16 +9,20 @@ from pathlib import Path
 _ROOT = Path(getattr(sys, "_MEIPASS", ""))
 DB = (_ROOT / "reference" / "reference.db") if getattr(sys, "frozen", False) else \
     Path(__file__).resolve().parent.parent / ".venv" / "reference" / "reference.db"
-LANGUAGES = ("javascript", "typescript", "html-css", "python", "sql")
+LANGUAGES = ("javascript", "typescript", "html-css", "python", "sql", "powershell", "csharp", "go", "rust")
 STOP = set("a an and are as at be but by can do does for from how i in is it its me my of on or please should "
            "that the this to use using what when where which why will with without write make code file fix "
-           "function error need want help python javascript typescript sql html css".split())
+           "function error need want help python javascript typescript sql html css powershell csharp golang rust".split())
 # How to tell which language a chat message is about
 HINTS = {
     "typescript": r"\btypescript\b|\.tsx?\b|\binterface \w+|\btsconfig\b",
     "javascript": r"\bjavascript\b|\bnode\.?js\b|\.m?jsx?\b|\bconsole\.log\b|\b(const|let) \w+ ?=|\basync function\b|\bfetch\(|\baddEventListener\b|\.(map|filter|reduce)\(",
     "python": r"\bpython\b|\.py\b|\bdef \w+\(|\bimport \w+\n|\bTraceback\b|\bpip\b|\basyncio\b",
     "html-css": r"\bhtml\b|\bcss\b|\.s?css\b|\.html\b|<(div|span|form|button|input)\b|\bflexbox\b|\bgrid-template|\bmedia quer",
+    "powershell": r"\bpowershell\b|\.ps1\b|\b(Get|Set|New|Remove|Invoke)-[A-Za-z]+\b|\$env:",
+    "csharp": r"\bc#(?!\w)|\bcsharp\b|\.csproj\b|\.cs\b|\busing System\b|\bConsole\.WriteLine\b|\.NET\b",
+    "go": r"\bgolang\b|\bgoroutines?\b|\.go\b|\bpackage main\b|\bfunc (\(\w+ \*?\w+\) )?\w+\(",
+    "rust": r"\brust\b|\.rs\b|\bfn \w+\(|\bcargo (build|run|add|test)\b|\blet mut\b",
     # "select ... from" counts only when written like SQL, not like English
     "sql": r"(?i:\bsql\b|\bsqlite\b|\bpostgres(ql)?\b|\b(left|inner|outer) join\b|\bgroup by\b|\bcreate table\b"
            r"|\bselect\s+(\*|\w+(\s*,\s*\w+)+)\s+from\b)|\bSELECT\b[\s\S]{0,200}\bFROM\b",

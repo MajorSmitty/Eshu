@@ -10,13 +10,19 @@ import tarfile
 import urllib.request
 from pathlib import Path
 
-VERSION = "1"  # raise when sources or parsing change, so build.ps1 rebuilds
+VERSION = "2"  # raise when sources or parsing change, so build.ps1 rebuilds
 # Pinned so every build gets the same pages
 SOURCES = {
     "mdn": "https://codeload.github.com/mdn/content/tar.gz/b2fffe0449f6163d7fdb1d66e0169eab93b9c5f3",
     "python": "https://codeload.github.com/python/cpython/tar.gz/refs/tags/v3.12.8",
     "typescript": "https://codeload.github.com/microsoft/TypeScript-Website/tar.gz/0f42ac73308b35e5d595f1a6d8c593e59be05054",
     "postgres": "https://codeload.github.com/postgres/postgres/tar.gz/refs/tags/REL_17_2",
+    "powershell": "https://codeload.github.com/MicrosoftDocs/PowerShell-Docs/tar.gz/7fc681d1cd5cfb1a3129621e5be5d53fcee80f66",
+    "csharp": "https://codeload.github.com/dotnet/docs/tar.gz/2090bc3bcd15bfc5be7c54351d68e47468af4a55",
+    "gospec": "https://codeload.github.com/golang/go/tar.gz/refs/tags/go1.23.9",
+    "effectivego": "https://raw.githubusercontent.com/golang/website/821928b3a84aa6ec1bfe648cbfe1c27f556515a5/_content/doc/effective_go.html",
+    "rustbook": "https://codeload.github.com/rust-lang/book/tar.gz/0dc9b6b273e51160f839868c1b8287a4e4221cec",
+    "rustref": "https://codeload.github.com/rust-lang/reference/tar.gz/e88e83147c199adbf35ebf3619278fb20d310037",
 }
 NOTICE = """Eshu's coding reference contains documentation from these projects, reformatted for search.
 
@@ -27,6 +33,10 @@ TypeScript documentation, by Microsoft and contributors. CC BY 4.0. https://www.
   https://creativecommons.org/licenses/by/4.0/
 PostgreSQL documentation, by the PostgreSQL Global Development Group. PostgreSQL License.
   https://www.postgresql.org/about/licence/
+PowerShell documentation, by Microsoft and contributors. CC BY 4.0. https://learn.microsoft.com/powershell
+C# documentation, by Microsoft and contributors. CC BY 4.0. https://learn.microsoft.com/dotnet/csharp
+The Go Programming Language Specification and Effective Go, by The Go Authors. CC BY 4.0, code BSD. https://go.dev/doc
+The Rust Programming Language and The Rust Reference, by the Rust project. MIT or Apache 2.0. https://doc.rust-lang.org
 """
 CHUNK = 1600
 
@@ -139,7 +149,64 @@ def postgres(path: str, text: str):
         yield "sql", "PostgreSQL: " + " ".join(clean(found[1]).split()), clean(part), "https://www.postgresql.org/docs/17/"
 
 
-PARSERS = {"mdn": mdn, "python": python, "typescript": typescript, "postgres": postgres}
+def markdown_docs(lang: str, label: str, wanted: str, url: str):
+    """A parser for a documentation project kept as Markdown files."""
+    def parse(path: str, text: str):
+        if not re.match(wanted, path):
+            return
+        meta, body = front_matter(text)
+        first = re.search(r"^#{1,2}\s+(.+)$", body, re.M)
+        name = meta.get("title") or (first[1] if first else path.rsplit("/", 1)[-1].removesuffix(".md"))
+        body = re.sub(r"<!--.*?-->|^:::.*$|^\s*\[!\w+\].*$", "", body, flags=re.S | re.M) if "<!--" in body else \
+            re.sub(r"^:::.*$", "", body, flags=re.M)
+        title = f"{label}: {name.strip('` ')}"
+        for heading, section in markdown_sections(title, re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", body)):
+            if not heading.endswith("See also"):
+                yield lang, heading, section, url
+    return parse
+
+
+def go_pages(label: str, url: str):
+    def parse(path: str, text: str):
+        if not path.endswith(("doc/go_spec.html", "effective_go.html")):
+            return
+        for part in re.split(r"(?=<h[23]\b)", text):
+            found = re.match(r"<h[23][^>]*>(.*?)</h[23]>", part, re.S)
+            strip = lambda value: html.unescape(re.sub(r"<[^>]+>", "", value))
+            title = f"{label}: {strip(found[1]).strip()}" if found else label
+            yield "go", title, strip(part), url
+    return parse
+
+
+PARSERS = {
+    "mdn": mdn, "python": python, "typescript": typescript, "postgres": postgres,
+    "powershell": markdown_docs("powershell", "PowerShell", r"reference/(7\.4|docs-conceptual)/.+\.md$",
+                                "https://learn.microsoft.com/powershell/"),
+    "csharp": markdown_docs("csharp", "C#", r"docs/csharp/(?!.*(whats-new|includes)/).+\.md$",
+                            "https://learn.microsoft.com/dotnet/csharp/"),
+    "gospec": go_pages("Go spec", "https://go.dev/ref/spec"),
+    "effectivego": go_pages("Effective Go", "https://go.dev/doc/effective_go"),
+    "rustbook": markdown_docs("rust", "Rust Book", r"src/.+\.md$", "https://doc.rust-lang.org/book/"),
+    "rustref": markdown_docs("rust", "Rust Reference", r"src/.+\.md$", "https://doc.rust-lang.org/reference/"),
+}
+
+
+def documents(name: str, url: str, cache: Path):
+    """(path, text) for every documentation file in a source, downloading it the first time."""
+    single = url.endswith(".html")
+    archive = cache / f"{name}-{url.rsplit('/', 1)[-1]}{'' if single else '.tar.gz'}"
+    if not archive.exists():
+        print(f"Downloading the {name} documentation...")
+        temp = archive.with_name(archive.name + ".part")
+        urllib.request.urlretrieve(url, temp)
+        temp.replace(archive)
+    if single:
+        yield url.rsplit("/", 1)[-1], archive.read_text(encoding="utf-8", errors="replace")
+        return
+    with tarfile.open(archive) as tar:
+        for member in tar:
+            if member.isfile() and member.name.endswith((".md", ".rst", ".sgml", "go_spec.html")):
+                yield member.name.split("/", 1)[1], tar.extractfile(member).read().decode("utf-8", "replace").replace("\r\n", "\n")
 
 
 def build(folder: Path) -> None:
@@ -155,24 +222,13 @@ def build(folder: Path) -> None:
     db = sqlite3.connect(part)
     db.execute("CREATE VIRTUAL TABLE docs USING fts5(title, body, lang UNINDEXED, url UNINDEXED, tokenize='porter unicode61')")
     for name, url in SOURCES.items():
-        archive = cache / f"{name}-{url.rsplit('/', 1)[-1]}.tar.gz"
-        if not archive.exists():
-            print(f"Downloading the {name} documentation...")
-            temp = archive.with_suffix(".part")
-            urllib.request.urlretrieve(url, temp)
-            temp.replace(archive)
         count = 0
-        with tarfile.open(archive) as tar:
-            for member in tar:
-                if not member.isfile() or not member.name.endswith((".md", ".rst", ".sgml")):
-                    continue
-                path = member.name.split("/", 1)[1]
-                text = tar.extractfile(member).read().decode("utf-8", "replace").replace("\r\n", "\n")
-                for lang, title, body, link in PARSERS[name](path, text):
-                    for block in pieces(body):
-                        if len(block) > 60:
-                            db.execute("INSERT INTO docs VALUES (?,?,?,?)", (title[:200], block, lang, link))
-                            count += 1
+        for path, text in documents(name, url, cache):
+            for lang, title, body, link in PARSERS[name](path, text):
+                for block in pieces(body):
+                    if len(block) > 60:
+                        db.execute("INSERT INTO docs VALUES (?,?,?,?)", (title[:200], block, lang, link))
+                        count += 1
         if not count:
             raise SystemExit(f"No pages were read from {name}. The source layout may have changed.")
         print(f"  {name}: {count} sections")

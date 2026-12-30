@@ -12,7 +12,7 @@ Created by **Major Smitty** (Kevin L. Smith). [Join the Discord](https://discord
 
 ### Talk and write
 - **Chat** for everyday questions, with replies that appear as they are written.
-- **Research** searches the web and answers with its sources.
+- **Research** searches the web and news, reads pages and PDFs, and answers with its sources. Choose **Think** for a second round of searching.
 - **Journal** is a space to talk about your day. Entries stay out of your other chats and memory. It is not a therapist.
 - **Humanizer** rewrites stiff text so it reads more naturally.
 - **Incognito chat** for conversations you don't want saved.
@@ -21,7 +21,7 @@ Created by **Major Smitty** (Kevin L. Smith). [Join the Discord](https://discord
 ### Code
 - **Code Copilot** helps write, explain and fix code. Admins can point it at a project folder and review proposed changes before applying them.
 - **Repository Analysis** lets you browse a codebase, search it, find where things are used and ask questions that point to exact lines.
-- A built-in **offline coding reference** and a locked-down **Python sandbox** for testing.
+- A built-in **offline coding reference** (JavaScript, TypeScript, HTML, CSS, Python, SQL, PowerShell, C#, Go and Rust) and a locked-down **Python sandbox** for testing.
 
 ### Stay organized
 - **Projects** group related chats into folders.
@@ -35,6 +35,11 @@ Created by **Major Smitty** (Kevin L. Smith). [Join the Discord](https://discord
 - **Brain** lets you add your own documents and books for it to draw on.
 - **Import** brings in your history from ChatGPT, Claude or Gemini exports.
 - **Skills** and **Prompts** save instructions you use often.
+- **General knowledge** (optional download) is an offline copy of Simple English Wikipedia the model can draw on.
+
+### Ask Eshu about Eshu
+- The assistant knows Eshu's features and can help troubleshoot them. There is also a **Help** page in Settings.
+- With **Tools** turned on in chat, it can look up your notes, calendar, projects and automations, and suggest changes that you approve.
 
 ### Handy tools
 - **Convert** changes documents, pictures (including iPhone HEIC photos), audio, video and PDFs. It can also combine files into one PDF. Some Office formats need [LibreOffice](https://www.libreoffice.org).
@@ -43,7 +48,7 @@ Created by **Major Smitty** (Kevin L. Smith). [Join the Discord](https://discord
 ### Use it from elsewhere
 - **Phone and other devices** through [Tailscale](https://tailscale.com), a private connection to your PC, with an optional secure `https://` address.
 - **Discord bot** for chatting, web research, reminders and your calendar, using your own bot.
-- **Morning briefing** in Discord with weather, events, tasks and headlines, written and spoken.
+- **Morning briefing** in Discord with weather, events, tasks and headlines, written and spoken. An optional AI news summary is fact-checked against the articles before it's sent.
 
 ### Share it safely
 - Separate accounts for each person, with admin controls.
@@ -57,13 +62,13 @@ Created by **Major Smitty** (Kevin L. Smith). [Join the Discord](https://discord
 **You need:** a Windows 10 or 11 PC and [Ollama](https://ollama.com/download). Bigger models need more memory and benefit from a graphics card.
 
 1. **Install Ollama** and open it.
-2. **Get a model.** Open PowerShell and run `ollama pull qwen3.5:4b` (about 3.4 GB). It's a good first choice, and you can add more later.
-3. **Download `Eshu-Setup.exe`** from [Releases](../../releases/latest).
-4. **Run it.** If Windows says it protected your PC, click **More info**, then **Run anyway**. Do this only for a copy downloaded from this page.
-5. **Start Eshu** from the Start menu.
-6. **Create your account.** The first account is the admin.
+2. **Download `Eshu-Setup.exe`** from [Releases](../../releases/latest).
+3. **Run it.** If Windows says it protected your PC, click **More info**, then **Run anyway**. Do this only for a copy downloaded from this page.
+4. **Start Eshu** from the Start menu.
+5. **Create your account.** The first account is the admin.
+6. **Choose your first model** when Eshu offers it. It suggests ones that fit your computer, and you can add more later.
 
-To update later, open **Settings → About** and click **Check for updates**.
+Eshu tells you when a new version is out. To update, open **Settings → About** and click **Check for updates**.
 
 ## What needs the internet
 

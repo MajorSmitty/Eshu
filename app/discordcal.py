@@ -4,6 +4,7 @@ import discord
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from app import calendar_chat, events
+from app.newsdesk import add_summaries
 from app.briefing import command, event_line, gather, render, short_date, speech_script
 from app.discord_audio import synthesize_discord_mp3
 from app.kokoro_tts import get_tts_preferences
@@ -132,6 +133,7 @@ def split(text: str, size: int = 1800) -> list[str]:
 async def deliver_briefing(destination, uid: int, row, today: datetime) -> bool:
     """Send the readable briefing and, when enabled, a playable Kokoro MP3 attachment."""
     data = await asyncio.to_thread(gather, uid, row, today)
+    await add_summaries(data, row)  # checked before any text or audio is made
     text = render(data)
     audio_enabled = bool(row["briefing_audio"]) if "briefing_audio" in row.keys() else True
     tts_preferences = get_tts_preferences(uid)

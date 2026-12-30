@@ -6,6 +6,7 @@ import Speak from "./Speak";
 import KokoroSettings from "./KokoroSettings";
 import type { TtsPreferences } from "./KokoroSettings";
 import Danger from "./Danger";
+import Help from "./Help";
 import { ForgotPassword, RecoveryCode } from "./Recovery";
 import { FormEvent, useEffect, useRef, useState, DragEvent } from "react";
 import Extras, { Account, EXTRAS, Project } from "./Extras";
@@ -590,7 +591,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
   function openTarget(target: string) {
     const query = new URLSearchParams(target.split("?")[1] ?? "");
     const settings = query.get("settings");
-    const wanted = ({ backups: "Backups", discord: "Discord", "system-center": "System Center" } as Record<string, string>)[settings ?? ""];
+    const wanted = ({ backups: "Backups", discord: "Discord", about: "About", "system-center": "System Center" } as Record<string, string>)[settings ?? ""];
     if (wanted) { setTab(wanted); setNav("Settings"); }
     else if (query.get("view") === "automations") setNav("Automations");
     else if (query.get("view") === "approvals") go("Chat");
@@ -629,7 +630,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
       <option value="low">Fast</option><option value="medium">Think</option><option value="high">Think hard</option>
     </select>
     {pane !== "journal" && pane !== "research" && pane !== "humanize" && !incognito && <button type="button" className={"tools-toggle" + (tools ? " on" : "")} aria-pressed={tools}
-      title="Let the model use math, files, Python, calendar and notes" onClick={() => setTools(!tools)}>{tools ? "✓ " : ""}Tools</button>}
+      title="Let the model look up your notes, calendar, projects and chats, run Python, and suggest changes for you to approve" onClick={() => setTools(!tools)}>{tools ? "✓ " : ""}Tools</button>}
   </>;
 
   return (
@@ -855,6 +856,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
         {nav === "Settings" && EXTRAS.includes(tab) && tab !== "Projects" && tab !== "Memory" && <Extras key={tab} view={tab} projects={projects} models={models} reload={reload} />}
         {nav === "Settings" && tab === "Remote Access" && user.role === "admin" && <PhoneAccess />}
         {nav === "Settings" && tab === "About" && <About />}
+        {nav === "Settings" && tab === "Help" && <Help />}
         {nav === "Settings" && tab === "System Center" && user.role === "admin" && <SystemCenter />}
         {nav === "Settings" && tab === "Notifications" && <div className="notification-page-scroll"><NotificationCenter /></div>}
         {nav === "Settings" && tab === "Users" && user.role === "admin" && <div className="list"><Accounts /></div>}
@@ -875,7 +877,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
         {nav === "Memory" && <MemorySettings isAdmin={user.role === "admin"} />}
         {EXTRAS.includes(nav) && nav !== "Projects" && nav !== "Memory" && <Extras view={nav} projects={projects} models={models} reload={reload} />}
         {asks.map((q) => <div className="card" key={q.id}>
-          <b>{q.action === "remember" ? "Remember this?" : `Allow ${q.action.replace("_", " ")}?`}</b> {typeof q.args.summary === "string" ? q.args.summary : Object.entries(q.args).filter(([k, v]) => k !== "id" && v).map(([, v]) => v).join(" | ")}
+          <b>{q.action === "remember" ? "Remember this?" : `Allow ${q.action.split("_").join(" ")}?`}</b> {typeof q.args.summary === "string" ? q.args.summary : Object.entries(q.args).filter(([k, v]) => k !== "id" && v).map(([, v]) => v).join(" | ")}
           <div className="row">{["approve", "reject"].map((c) => <button key={c} onClick={() => api(`/pending/${q.id}/${c}`, {}).then(() => setAsks((s) => s.filter((x) => x.id !== q.id)), fail)}>{c}</button>)}</div>
         </div>)}
         {notice && <p className="note" role="status">{notice}</p>}

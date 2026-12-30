@@ -105,7 +105,10 @@ label{display:flex;align-items:center;justify-content:center;gap:8px}label input
 button{min-height:46px;font:inherit;color:#fff;background:#c92a37;border:1px solid #e0313f;border-radius:10px;cursor:pointer}
 button:hover{background:#da303e}button:disabled{opacity:.6;cursor:default}
 #k{text-align:center;font:600 18px Consolas,monospace;letter-spacing:1px}
-#o button{min-height:0;padding:2px 10px}#e{color:#ff8a93;min-height:1.55em}
+#ma,#mk{background:transparent;border-color:#3a3e49}#ma:hover,#mk:hover{background:#22242b}
+#o button,#mt button{min-height:0;padding:2px 10px}
+select{width:100%;min-height:46px;padding:8px;font:inherit;color:inherit;background:#101115;border:1px solid #3a3e49;border-radius:10px}
+progress{width:100%;accent-color:#c92a37}[hidden]{display:none!important}#e{color:#ff8a93;min-height:1.55em}
 </style>
 <form id="f">
 <img src="__LOGO__" alt="">
@@ -126,7 +129,17 @@ button:hover{background:#da303e}button:disabled{opacity:.6;cursor:default}
 <input id="k" readonly aria-label="Recovery code">
 <button type="button" id="y">Copy code</button>
 <label><input type="checkbox" required> I've saved it somewhere safe</label>
-<button>Open Eshu</button>
+<button>Continue</button>
+</form>
+<form id="m" hidden>
+<img src="__LOGO__" alt="">
+<h1>Choose your first model</h1>
+<p class="muted" id="mt"></p>
+<select id="ms" aria-label="Model" hidden></select>
+<progress id="mp" max="100" value="0" hidden></progress>
+<button id="md" hidden>Download</button>
+<button type="button" id="ma" hidden>Check again</button>
+<button type="button" id="mk">Skip for now</button>
 </form>
 <script>
 const text={running:"Ollama is running.",stopped:"Open Ollama before chatting.",
@@ -143,7 +156,30 @@ f.onsubmit=async event=>{
  else if(result){e.textContent=result; b.disabled=false; b.textContent="Create account";}
 };
 y.onclick=()=>{k.select(); y.textContent=document.execCommand("copy")?"Copied":"Select the code and press Ctrl+C";};
-r.onsubmit=event=>{event.preventDefault(); pywebview.api.open_app();};
+r.onsubmit=event=>{event.preventDefault(); r.hidden=true; models();};
+mk.onclick=()=>pywebview.api.open_app();
+ma.onclick=()=>models();
+async function models(){
+ let found; try{found=await pywebview.api.model_offers();}catch{return pywebview.api.open_app();}
+ if(found.have) return pywebview.api.open_app();
+ m.hidden=false; const ready=!!found.offers; ms.hidden=md.hidden=!ready; ma.hidden=ready;
+ if(!ready){mt.innerHTML=found.ollama==="missing"
+   ?"Eshu needs Ollama to run models. <button type='button' onclick='pywebview.api.get_ollama()'>Get Ollama</button> Install it, then check again."
+   :"Open Ollama, then check again."; return;}
+ mt.textContent="These fit this computer. The download is large and happens once.";
+ ms.replaceChildren(...found.offers.map(o=>new Option(o.name+" ("+o.gb+" GB): "+o.about,o.name,false,o.name===found.suggested)));
+}
+m.onsubmit=async event=>{
+ event.preventDefault(); md.disabled=ms.disabled=true; mp.hidden=false; mk.textContent="Open Eshu and keep downloading";
+ await pywebview.api.download_model(ms.value);
+ const tick=setInterval(async()=>{
+  const p=await pywebview.api.download_progress(); mp.value=p.percent; mt.textContent="Downloading... "+p.percent+"%";
+  if(!p.done) return;
+  clearInterval(tick);
+  if(p.error){mt.textContent=p.error; md.disabled=ms.disabled=false; md.textContent="Try again";}
+  else{mt.textContent="Your model is ready."; md.hidden=mp.hidden=true; mk.textContent="Open Eshu";}
+ },800);
+};
 </script>"""
 
 
@@ -248,6 +284,54 @@ class Setup:
             import logging
             logging.exception("No recovery code")
             self.open_app()
+
+    # Choosing a first model, right after the account is made
+    _pull = None
+
+    def model_offers(self):
+        from app import catalog
+        from app.hardware import limits
+        try:
+            if any(m["chat"] for m in catalog.installed()):
+                return {"have": True}
+        except Exception:
+            return {"ollama": ollama_state()}
+        budget = limits()["model_budget_gb"]
+        chat = [(n, gb, about) for n, gb, about in catalog.RECOMMENDED if "embed" not in n]
+        fits = [o for o in chat if o[1] <= budget * 0.92] or chat[:1]
+        # The largest everyday model that fits; the specialist ones stay a choice.
+        suggested = next((n for n, _, _ in reversed(fits) if n.startswith("qwen")), fits[0][0])
+        return {"offers": [{"name": n, "gb": gb, "about": about} for n, gb, about in fits], "suggested": suggested}
+
+    def download_model(self, name):
+        from app import catalog
+        if name not in [n for n, _, _ in catalog.RECOMMENDED] or (self._pull and not self._pull["done"]):
+            return
+        self._pull = state = {"percent": 0, "done": False, "error": ""}
+
+        def run():
+            import httpx
+            try:
+                with httpx.stream("POST", "http://127.0.0.1:11434/api/pull", json={"model": name}, timeout=None) as reply:
+                    last = ""
+                    for line in reply.iter_lines():
+                        if not line:
+                            continue
+                        event = json.loads(line)
+                        if event.get("error"):
+                            raise RuntimeError(event["error"])
+                        last = event.get("status", "")
+                        if event.get("total"):
+                            state["percent"] = round(100 * event.get("completed", 0) / event["total"])
+                if last != "success":
+                    raise RuntimeError("The download stopped early.")
+            except Exception as exc:
+                state["error"] = str(exc)[:200] or "The download failed."
+            state["done"] = True
+        threading.Thread(target=run, daemon=True).start()
+
+    def download_progress(self):
+        return dict(self._pull or {"percent": 0, "done": True, "error": ""})
 
     def open_app(self):
         self._window.load_url(page())

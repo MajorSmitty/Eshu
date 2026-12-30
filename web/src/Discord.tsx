@@ -3,7 +3,7 @@ import { request } from "./knowledgeApi";
 
 type Info = {
   saved: boolean; connected: boolean; token_protected: boolean; allowed: string; model: string; lead: number;
-  briefing: string; topics: string; checkin: string; briefing_audio: boolean; share_memory: boolean;
+  briefing: string; topics: string; checkin: string; briefing_audio: boolean; brief_summary: boolean; share_memory: boolean;
   share_notes: boolean; share_projects: boolean; share_brain: boolean; status: string; invite: string;
   city: string; sections: string[];
 };
@@ -12,7 +12,7 @@ const SECTIONS = [["weather", "Weather"], ["calendar", "Today's calendar"], ["we
   ["todos", "To-do list"], ["notes", "Pinned notes"], ["news", "News headlines"]] as const;
 const COMMANDS = ["ask", "research", "status", "new", "history", "speak", "join", "leave", "say", "remember", "memories", "forget", "projects",
   "project", "context", "briefing", "topics", "voice", "model", "calendar", "add", "todo", "checkin", "note", "notes", "markread", "help"];
-const CHECKS = ["briefing_audio", "share_memory", "share_notes", "share_projects", "share_brain"] as const;
+const CHECKS = ["briefing_audio", "brief_summary", "share_memory", "share_notes", "share_projects", "share_brain"] as const;
 
 export default function Discord({ models }: { models: string[] }) {
   const [info, setInfo] = useState<Info | null>(null);
@@ -140,6 +140,7 @@ export default function Discord({ models }: { models: string[] }) {
             <small>Turning on pinned notes sends their titles and first lines through Discord.</small>
           </fieldset>
           <p className="system-muted">Event reminders are set in Calendar, and Notifications decides whether they reach Discord.</p>
+          {check("brief_summary", "Summarize the news", "Your local model adds a few sentences per topic. Each is checked against the articles and dropped if it can't be confirmed. Takes a few minutes longer.")}
           {check("briefing_audio", "Attach an audio briefing", "Uses the voice and speed from Settings → Text-to-Speech.")}
         </div>
 

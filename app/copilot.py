@@ -57,7 +57,7 @@ TOOLS = [
 
 if reference.DB.exists():
     TOOLS.append(tool("lookup_docs", "Search offline official documentation. language is one of "
-                      "javascript, typescript, html-css, python, sql", query="string", language="string"))
+                      "javascript, typescript, html-css, python, sql, powershell, csharp, go, rust", query="string", language="string"))
     SYSTEM += (" When unsure how an API, method or syntax works, check it with lookup_docs before writing code. "
                "SQL pages are PostgreSQL's, so confirm differences if the project uses another database.")
 

@@ -91,8 +91,15 @@ def decide(pid: int, choice: str, uid: int = Depends(require_user)):
             events.apply(c, uid, action, a)
         elif choice == "approve" and action == "remember":
             c.execute("INSERT INTO facts (user_id, text, importance) VALUES (?,?,5)", (uid, a["text"]))
+        elif choice == "approve" and action == "add_to_note":
+            c.execute("UPDATE notes SET body=TRIM(COALESCE(body,'') || char(10) || char(10) || ?, char(10)) WHERE id=? AND user_id=?",
+                      (a["text"], a["id"], uid))
         elif choice == "approve" and action == "save_note":
             c.execute("INSERT INTO notes (user_id, title, body) VALUES (?,?,?)", (uid, a["title"], a["body"]))
+    # Outside the block above: it saves through its own connection.
+    if choice == "approve" and action == "add_automation":
+        from app.automations import AutomationPayload, create_automation
+        create_automation(AutomationPayload(name=a["name"], trigger_config=a["trigger"], steps=a["steps"]), uid)
     return {"ok": True}
 
 

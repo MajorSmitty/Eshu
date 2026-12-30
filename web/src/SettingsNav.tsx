@@ -4,7 +4,7 @@ const GROUPS: [string, string[], boolean?][] = [
   ["Data", ["Brain", "Import"]],
   ["Connections", ["Discord", "Remote Access"]],
   ["Admin", ["System Center", "Users", "Backups", "Activity Log"], true],
-  ["Eshu", ["About"]],
+  ["Eshu", ["Help", "About"]],
 ];
 
 export default function SettingsNav({ tab, admin, onPick }: { tab: string; admin: boolean; onPick: (t: string) => void }) {

@@ -4,7 +4,7 @@ import { request } from "./knowledgeApi";
 import logo from "./eshu.png";
 
 type Info = {
-  version: string; creator: string; discord: string; releases: string; admin: boolean; can_install: boolean; installed_app: boolean;
+  version: string; creator: string; discord: string; releases: string; admin: boolean; can_install: boolean; installed_app: boolean; auto_check: boolean;
   progress: { state: string; percent: number; error: string } | null; last: { ok: boolean; message: string } | null;
 };
 type Found = { latest: string; newer: boolean; notes: string; page: string; size: number; downloadable: boolean };
@@ -70,6 +70,13 @@ export default function About() {
                   <a className="about-button" href={found.page} target="_blank" rel="noreferrer">Open the download page</a></>}
             </div>}
           </>}
+      {info.admin && info.releases && <>
+        <label className="about-watch"><input type="checkbox" checked={info.auto_check} onChange={(e) => {
+          const enabled = e.target.checked;
+          request("/about/watch", { enabled }).then(() => setInfo((now) => now && { ...now, auto_check: enabled }), (x) => setError(x.message));
+        }} /> Tell me when a new version is out</label>
+        <p className="system-muted">Eshu asks GitHub once a day. Choose where the notice goes, including Discord, in Settings → Notifications.</p>
+      </>}
       {state === "failed" && <p className="event-error" role="alert">{info.progress!.error}</p>}
       {error && <p className="event-error" role="alert">{error}</p>}
     </div>

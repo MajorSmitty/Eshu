@@ -2208,3 +2208,7 @@ button.repo-link { min-height: 0; padding: 0 2px; border: 0; background: none; c
 .phone-access .card p + button { margin-top: 10px; }
 
 .recovery-code { text-align: center; font: 600 17px Consolas, monospace; letter-spacing: 1px; }
+.about-watch { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.about-watch input { width: auto; }
+.encyclopedia p { margin: 0 0 10px; }
+.encyclopedia .row { display: flex; flex-wrap: wrap; gap: 8px; }

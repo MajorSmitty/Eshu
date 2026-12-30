@@ -24,7 +24,7 @@ from app.config import BASE_DATA_DIR
 from app.db import get_conn
 from app.security import failed, succeeded, throttled
 
-VERSION = "6.0.2"  # raise this before building each release
+VERSION = "6.1.0"  # raise this before building each release
 REPO = "MajorSmitty/Eshu"  # where releases are published
 ASSET = "Eshu-Windows.zip"  # the file attached to each release, made by release.ps1
 DISCORD = "https://discord.com/invite/FGsf2wtXQ4"
@@ -220,7 +220,7 @@ def about(uid: int = Depends(require_user)):
     target = install_dir()
     return {"version": VERSION, "creator": CREATOR, "discord": DISCORD,
             "releases": f"https://github.com/{REPO}/releases" if REPO else "",
-            "can_install": admin and bool(target) and restart is not None and _writable(target),
+            "auto_check": watch_settings()["enabled"], "can_install": admin and bool(target) and restart is not None and _writable(target),
             "installed_app": bool(target), "admin": admin,
             "progress": dict(_state) if admin else None, "last": _last_result() if admin else None}
 
@@ -354,4 +354,64 @@ def uninstall(body: Uninstall, admin: int = Depends(require_admin), x_eshu_deskt
         logging.exception("Uninstall failed")
         raise HTTPException(500, "The uninstall couldn't be started.")
     threading.Timer(2, restart).start()
+    return {"ok": True}
+
+
+# ---- telling admins about a new version ----
+FIRST_CHECK, BETWEEN_CHECKS = 120, 24 * 3600  # the wait at start gives the Discord bot time to connect
+
+
+def _watch_file() -> Path:
+    return BASE_DATA_DIR / "update_watch.json"
+
+
+def watch_settings() -> dict:
+    try:
+        saved = json.loads(_watch_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        saved = {}
+    return {"enabled": bool(saved.get("enabled", True)), "notified": str(saved.get("notified", ""))}
+
+
+def _save_watch(**changes) -> None:
+    _watch_file().write_text(json.dumps({**watch_settings(), **changes}), encoding="utf-8")
+
+
+def check_and_tell() -> str:
+    """Notifies every admin once about each new version. Returns the version announced, if any."""
+    settings = watch_settings()
+    if not settings["enabled"] or not REPO or not install_dir():
+        return ""
+    found = describe(latest_release())
+    if not found["newer"] or found["latest"] == settings["notified"]:
+        return ""
+    from app.notifications import create_notification
+    with get_conn() as c:
+        admins = [r["id"] for r in c.execute("SELECT id FROM users WHERE role='admin'")]
+    for admin in admins:
+        create_notification(admin, "update_available", f"Eshu {found['latest']} is available",
+                            "Open Settings → About to update.", "/?settings=about")
+    _save_watch(notified=found["latest"])
+    return found["latest"]
+
+
+def start_watch() -> None:
+    def run():
+        time.sleep(FIRST_CHECK)
+        while True:
+            try:
+                check_and_tell()
+            except Exception:  # offline is normal; try again tomorrow
+                logging.info("Couldn't check for updates", exc_info=True)
+            time.sleep(BETWEEN_CHECKS)
+    threading.Thread(target=run, daemon=True).start()
+
+
+class Watch(BaseModel):
+    enabled: bool
+
+
+@router.post("/watch")
+def set_watch(body: Watch, admin: int = Depends(require_admin)):
+    _save_watch(enabled=body.enabled)
     return {"ok": True}

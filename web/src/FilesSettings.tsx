@@ -1,3 +1,4 @@
+import Encyclopedia from "./Encyclopedia";
 import { ChangeEvent, DragEvent as ReactDragEvent, useEffect, useMemo, useRef, useState } from "react";
 
 type Collection = {
@@ -345,6 +346,8 @@ export default function FilesSettings() {
         <div><strong>{stats.characters.toLocaleString()}</strong><span>Characters of text</span></div>
         <div><strong>{collections.length}</strong><span>Collections</span></div>
       </div>
+
+      <Encyclopedia />
 
       <div className="file-library-panel">
         <div className="file-library-panel-title">

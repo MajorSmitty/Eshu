@@ -26,6 +26,9 @@ from app.convert import router as convert_router
 from app.extras import router as extras_router
 from app.danger import router as danger_router
 from app.recovery import router as recovery_router
+from app import encyclopedia
+from app.about import start_watch
+from app.guide import router as guide_router, context_for as guide_context
 from app.backup import router as backup_router, init_backups, start_daily, log as audit_log, log_named
 from app.more import router as more_router, init_more
 from app.security import Security, RequestBodyLimit, failed, succeeded, throttled
@@ -103,6 +106,7 @@ def on_startup() -> None:
             conn.execute("UPDATE projects SET default_model='' WHERE default_model='llama3.1'")
             conn.execute("PRAGMA user_version = 1")
     start_daily()
+    start_watch()
     start_reminders()
 
 class AuthPayload(BaseModel):
@@ -151,6 +155,8 @@ app.include_router(sessions_router)
 app.include_router(agent_router)
 app.include_router(danger_router)
 app.include_router(recovery_router)
+app.include_router(guide_router)
+app.include_router(encyclopedia.router)
 app.include_router(backup_router)
 app.include_router(more_router)
 app.include_router(extras_router)
@@ -450,6 +456,12 @@ async def chat_stream(chat_id: int, payload: ChatSendPayload, user_id: int = Dep
     repository_user_context = context if repository_id is not None else None
     if repository_id is None:
         system_msg += context
+    if repository_id is None and payload.mode not in ("journal", "humanize", "research"):
+        manual = await asyncio.to_thread(guide_context, user_id, payload.content)
+        system_msg += manual
+        # Code questions use the coding reference instead.
+        if not manual and payload.mode == "general" and not reference.languages_in(payload.content):
+            system_msg += await asyncio.to_thread(encyclopedia.context_for, payload.content)
     if used and repository_id is None:
         system_msg += "\n\nWhen you rely on a document, note or chat above, cite it as [name: \"exact words copied from it\"]."
     if code_budget:
@@ -478,7 +490,7 @@ async def chat_stream(chat_id: int, payload: ChatSendPayload, user_id: int = Dep
             elif payload.mode == "research":
                 stream = research(model, ollama_messages, guidance=guidance(project_prompt, skill_blocks))
             elif payload.tools and payload.mode not in ("journal", "humanize"):
-                stream = chat_with_tools(user_id, model, ollama_messages)
+                stream = chat_with_tools(user_id, model, ollama_messages, payload.tz, chat_id)
             else:
                 stream = stream_chat(model, ollama_messages)
             async for delta in stream:

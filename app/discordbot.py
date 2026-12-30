@@ -16,12 +16,13 @@ from app.auth import require_user
 from app.briefing import clock as parse_clock, command as briefing_command
 from app.daily import daily_command, todo_list
 from app.db import get_conn
-from app import about, briefing, discord_token, events, research, weather
+from app import about, briefing, discord_token, encyclopedia, events, guide, research, weather
 from app.discord_audio import synthesize_discord_mp3
 from app.kokoro_tts import get_tts_preferences, save_tts_preferences
 from app.agent import upcoming as calendar_context
 from app.discordcal import calendar_view, confirm_view, deliver_briefing, handle, now, remind
 from app.knowledge import retrieve_knowledge
+from app.newsdesk import add_summaries
 from app.ollama_client import list_models, stream_chat
 from app.prompts import build_system_prompt
 from app import footers
@@ -123,6 +124,8 @@ def init_discord() -> None:
             c.execute("ALTER TABLE discord_bots ADD COLUMN share_projects INTEGER NOT NULL DEFAULT 0")
         if "brief_sections" not in have:
             c.execute("ALTER TABLE discord_bots ADD COLUMN brief_sections TEXT NOT NULL DEFAULT ''")
+        if "brief_summary" not in have:
+            c.execute("ALTER TABLE discord_bots ADD COLUMN brief_summary INTEGER NOT NULL DEFAULT 0")
         if "city" not in have:
             c.execute("ALTER TABLE discord_bots ADD COLUMN city TEXT NOT NULL DEFAULT ''")
         if "share_brain" not in have:
@@ -298,6 +301,9 @@ async def answer(uid: int, history: list[dict], text: str, files: list[tuple[str
     skill_blocks = []
     if owner_dm:
         skill_blocks = await asyncio.to_thread(relevant_skill_blocks_for_user, uid, text, surface="discord")
+    if owner_dm:
+        manual = await asyncio.to_thread(guide.context_for, uid, text)
+        shared += manual or await asyncio.to_thread(encyclopedia.context_for, text)
     messages, _ = build_messages(build_system_prompt(project_prompt, "general", skill_blocks) + shared + (
         "\n\nYou are chatting through a Discord bot. You can't send messages yourself. If asked to DM "
         "someone, tell them to use the bot's available commands. For what the bot can do, tell them to send /help. "
@@ -1105,6 +1111,7 @@ class Setup(BaseModel):
     share_brain: bool = False
     brief_sections: str = ""
     city: str = ""
+    brief_summary: bool = False
 
 
 previews: dict[int, dict] = {}  # user -> the briefing last shown in Settings
@@ -1129,6 +1136,7 @@ def read(uid: int = Depends(require_user)):
         "briefing": row["briefing"] if row else "",
         "topics": row["topics"] if row else "",
         "city": row["city"] if row else "",
+        "brief_summary": bool(row["brief_summary"]) if row else False,
         "sections": sorted(briefing.chosen(row["brief_sections"] if row else "")),
         "checkin": row["checkin"] if row else "",
         "briefing_audio": bool(row["briefing_audio"]) if row else True,
@@ -1165,6 +1173,7 @@ async def save(body: Setup, uid: int = Depends(require_user)):
         "tts_voice": get_tts_preferences(uid)["voice"], "share_memory": int(body.share_memory),
         "share_notes": int(body.share_notes), "share_projects": int(body.share_projects), "share_brain": int(body.share_brain),
         "brief_sections": body.brief_sections[:100], "city": body.city.strip()[:80],
+        "brief_summary": int(body.brief_summary),
     }
     with get_conn() as c:
         c.execute(f"INSERT INTO discord_bots (user_id, {', '.join(values)}) VALUES (?{',?' * len(values)}) "
@@ -1189,9 +1198,11 @@ async def save(body: Setup, uid: int = Depends(require_user)):
 
 
 @router.post("/briefing/preview")
-def preview_briefing(uid: int = Depends(require_user)):
+async def preview_briefing(uid: int = Depends(require_user)):
     row = config(uid)
-    previews[uid] = briefing.gather(uid, row, now(row["tz"] if row else ""))
+    data = await asyncio.to_thread(briefing.gather, uid, row, now(row["tz"] if row else ""))
+    await add_summaries(data, row)
+    previews[uid] = data
     return {"text": briefing.render(previews[uid])}
 
 
