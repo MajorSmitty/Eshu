@@ -2,6 +2,7 @@ ESHU — HELP
 
 Eshu is a Windows app that runs AI models on your own computer through Ollama.
 Settings -> About shows your version and checks for updates.
+It also has a Give feedback button for suggestions and problems.
 
 GETTING STARTED
 1. Install Ollama (https://ollama.com/download) and open it.

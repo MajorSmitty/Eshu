@@ -79,7 +79,8 @@ TOPICS = [
     ("When something goes wrong", r"\b(error|wrong|broken|not working|doesn'?t|won'?t|can'?t|fail|crash|stuck|problem|troubleshoot|fix)\w*",
      "- Quit Eshu from the tray and open it again.\n- Check that Ollama is open and a model is downloaded.\n"
      "- **Settings → System Center** (admin) shows what's working and the log. The log is `%APPDATA%\\Eshu\\eshu.log`.\n"
-     "- Ask for help in the creator's Discord, linked in **Settings → About**."),
+     "- Ask for help in the creator's Discord, linked in **Settings → About**.\n"
+     "- Send suggestions with **Give feedback** in **Settings → About**."),
 ]
 
 # Words that mean the question is about this app, when "Eshu" isn't said

@@ -68,6 +68,8 @@ Created by **Major Smitty** (Kevin L. Smith). [Join the Discord](https://discord
 5. **Create your account.** The first account is the admin.
 6. **Choose your first model** when Eshu offers it. It suggests ones that fit your computer, and you can add more later.
 
+Have a suggestion? [Send feedback](https://forms.gle/qJqc83KR9XG9rEA89), or use **Give feedback** in **Settings → About**.
+
 Eshu tells you when a new version is out. To update, open **Settings → About** and click **Check for updates**.
 
 ## What needs the internet

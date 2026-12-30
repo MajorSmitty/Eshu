@@ -24,10 +24,11 @@ from app.config import BASE_DATA_DIR
 from app.db import get_conn
 from app.security import failed, succeeded, throttled
 
-VERSION = "6.1.0"  # raise this before building each release
+VERSION = "6.1.1"  # raise this before building each release
 REPO = "MajorSmitty/Eshu"  # where releases are published
 ASSET = "Eshu-Windows.zip"  # the file attached to each release, made by release.ps1
 DISCORD = "https://discord.com/invite/FGsf2wtXQ4"
+FEEDBACK = "https://forms.gle/qJqc83KR9XG9rEA89"
 CREATOR = "Major Smitty (Kevin L. Smith)"
 PROGRAM = ("Eshu.exe", "_internal")  # everything an update replaces; other files are left alone
 
@@ -218,7 +219,7 @@ def about(uid: int = Depends(require_user)):
         row = c.execute("SELECT role FROM users WHERE id=?", (uid,)).fetchone()
     admin = bool(row) and row["role"] == "admin"
     target = install_dir()
-    return {"version": VERSION, "creator": CREATOR, "discord": DISCORD,
+    return {"version": VERSION, "creator": CREATOR, "discord": DISCORD, "feedback": FEEDBACK,
             "releases": f"https://github.com/{REPO}/releases" if REPO else "",
             "auto_check": watch_settings()["enabled"], "can_install": admin and bool(target) and restart is not None and _writable(target),
             "installed_app": bool(target), "admin": admin,

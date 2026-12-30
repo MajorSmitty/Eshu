@@ -4,7 +4,7 @@ import { request } from "./knowledgeApi";
 import logo from "./eshu.png";
 
 type Info = {
-  version: string; creator: string; discord: string; releases: string; admin: boolean; can_install: boolean; installed_app: boolean; auto_check: boolean;
+  version: string; creator: string; discord: string; feedback: string; releases: string; admin: boolean; can_install: boolean; installed_app: boolean; auto_check: boolean;
   progress: { state: string; percent: number; error: string } | null; last: { ok: boolean; message: string } | null;
 };
 type Found = { latest: string; newer: boolean; notes: string; page: string; size: number; downloadable: boolean };
@@ -79,6 +79,13 @@ export default function About() {
       </>}
       {state === "failed" && <p className="event-error" role="alert">{info.progress!.error}</p>}
       {error && <p className="event-error" role="alert">{error}</p>}
+    </div>
+
+    <div className="about-card">
+      <h3>Feedback</h3>
+      <p>Tell us what works well, what needs work and what you'd like next. The survey takes 5 to 8 minutes.</p>
+      <a className="about-button" href={info.feedback} target="_blank" rel="noreferrer">Give feedback</a>
+      <p className="system-muted">Opens a Google Form in your browser. Eshu sends nothing from your computer with it.</p>
     </div>
 
     <div className="about-card">
